@@ -1,6 +1,7 @@
 const counter = 'https://sponsor-traffic-counter.nuttysugar21.chatgpt.site/v1/events';
 const siteRoot = 'https://afkpeery.github.io/200games/';
-const pages = new Set(['home', 'directory', 'blinker', 'chroma', 'velvet-valley', 'last-take', 'aftermarket']);
+const pages = new Set(['home', 'directory', 'blinker', 'chroma', 'velvet-valley', 'last-take', 'aftermarket',
+  'laptop-guide', 'sponsorship', 'privacy']);
 
 // Only add a verified, booked campaign. One flight at a time per placement.
 // Dates are YYYY-MM-DD, start inclusive and end exclusive, in UTC.
@@ -49,15 +50,39 @@ export function preferences(win) {
 export function counterForPage(win, page) {
   const { disabled, qa } = preferences(win);
   const sent = new Set();
+  const dateKey = qa ? '200games:last-qa-day' : '200games:last-visit-day';
+  const send = (event, daily = false) => win.fetch(counter, {
+    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({ site: '200games', event, slot: page, qa, ...(daily ? { daily: true } : {}) })
+  });
+  async function pageView() {
+    const day = new Date().toISOString().slice(0, 10);
+    if (win.localStorage.getItem('200games:analytics-off') === '1') return;
+    if (win.localStorage.getItem(dateKey) === day) {
+      await send('page_view');
+      return;
+    }
+    // A calendar date stays on this browser. The service only receives a boolean.
+    win.localStorage.setItem(dateKey, day);
+    try {
+      if ((await send('page_view', true)).ok) return;
+    } catch {
+      // A later foreground page can retry when connectivity returns.
+    }
+    if (win.localStorage.getItem(dateKey) === day) win.localStorage.removeItem(dateKey);
+  }
   return event => {
     if (disabled || !win.location.href.startsWith(siteRoot) || !pages.has(page)
         || sent.has(event) || win.document.visibilityState !== 'visible') return;
+    try {
+      if (win.localStorage.getItem('200games:analytics-off') === '1') return;
+    } catch { return; }
     sent.add(event);
-    win.fetch(counter, {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify({ site: '200games', event, slot: page, qa })
-    }).catch(() => {}); // Game input and navigation must work offline.
+    const pending = event === 'page_view'
+      ? (win.navigator.locks ? win.navigator.locks.request(dateKey, pageView) : pageView())
+      : send(event);
+    pending.catch(() => {}); // Game input and navigation must work offline.
   };
 }
 

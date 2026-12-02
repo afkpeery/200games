@@ -1,41 +1,70 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Play five free online games in your browser. Race through movie sets, duel in a paintball arena or cruise 1977 Los Angeles. Pick a game and play without a download.">
+  <meta name="theme-color" content="#0c0b0a">
+  <title>200 Games | Free Online Games to Play in Your Browser</title>
+  <link rel="canonical" href="https://afkpeery.github.io/200games/">
+  <link rel="sitemap" type="application/xml" href="sitemap.xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="200 Games | Free Online Games">
+  <meta property="og:description" content="Five free browser games from a neon paintball arena to the backlots of Hollywood.">
+  <meta property="og:url" content="https://afkpeery.github.io/200games/">
+  <meta property="og:image" content="https://afkpeery.github.io/200games/assets/controller.webp">
+  <meta property="og:image:alt" content="Black retro controller with a red 200 Games sticker">
+  <link rel="stylesheet" href="./style.css">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"WebSite","name":"200 Games","alternateName":"200games","url":"https://afkpeery.github.io/200games/","inLanguage":"en"}
+  </script>
   <script type="module" src="./sponsor.mjs" data-site-page="home"></script>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="low budget nasties">
-<meta name="theme-color" content="#0c0b0a">
-<title>200 Games — low budget nasties</title>
-<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<main class="cabinet" aria-label="200 Games television">
-  <section class="screen" aria-label="Channel 200">
-    <div class="grid" aria-hidden="true"></div>
-    <header><span class="mark">200<span> GAMES</span></span><span class="channel">AV 01 <i></i></span></header>
-    <div class="hero">
-      <div class="copy">
-        <p class="eyebrow">CHANNEL 200</p>
-        <h1>LOW BUDGET<br><em>NASTIES.</em></h1>
-        <a class="enter-link" href="./games/">Enter</a>
+<main class="home">
+  <div class="cabinet" aria-label="200 Games television">
+    <section class="screen" aria-labelledby="home-title">
+      <div class="grid" aria-hidden="true"></div>
+      <header><span class="mark">200<span> GAMES</span></span><span class="channel">AV 01 <i></i></span></header>
+      <div class="hero">
+        <div class="copy">
+          <p class="eyebrow">CHANNEL 200</p>
+          <h1 id="home-title">LOW BUDGET<br><em>NASTIES.</em></h1>
+          <p class="hero-description">Five free online games. Pick a channel and play in your browser.</p>
+          <a class="enter-link" href="./games/">Browse the games</a>
+        </div>
+        <div class="product" role="img" aria-label="Black retro game controller with a red and white 200 sticker">
+          <img class="poster" src="./assets/controller.webp" width="689" height="637" fetchpriority="high" alt="">
+          <canvas id="controller"></canvas>
+        </div>
       </div>
-      <div class="product" role="img" aria-label="Black retro game controller with a red and white 200 sticker">
-        <img class="poster" src="./assets/controller.webp" alt="">
-        <canvas id="controller"></canvas>
-      </div>
-    </div>
-    <footer><span><i></i> <span id="signal">SIGNAL LIVE</span></span><span>NTSC / 60 HZ</span></footer>
-    <canvas id="snow" aria-hidden="true"></canvas><div class="glass" aria-hidden="true"></div>
-    <div class="standby" hidden>STANDBY</div>
+      <footer><span><i></i> <span id="signal">SIGNAL LIVE</span></span><span>NTSC / 60 HZ</span></footer>
+      <canvas id="snow" aria-hidden="true"></canvas><div class="glass" aria-hidden="true"></div>
+      <div class="standby" hidden>STANDBY</div>
+    </section>
+    <aside class="controls" aria-label="Television controls">
+      <div class="vents" aria-hidden="true"></div>
+      <button type="button" id="power" aria-label="TV power" aria-pressed="true">⏻</button>
+      <button type="button" id="motion" aria-label="Animate controller and static" aria-pressed="true">Ⅱ</button>
+      <span class="lamp" aria-hidden="true"></span>
+    </aside>
+    <div class="plate" aria-hidden="true">200<span> / </span>GAMES</div>
+  </div>
+  <section class="home-games" aria-labelledby="game-heading">
+    <h2 id="game-heading">What do you feel like playing?</h2>
+    <ul class="game-picks">
+      <li><a href="./games/blinker/">BLINKER</a><p>Chase a personal best in a 60-second arcade round. Catch the flashing bonus key before it disappears.</p></li>
+      <li><a href="./games/last-take/">Last Take</a><p>Run a Hollywood stunt course. Switch lanes, slide and watch for the cue to turn onto the next set.</p></li>
+      <li><a href="./games/chroma/">CHROMA</a><p>Trade paint in the Foundry. Challenge the computer or share a keyboard with a friend in a first-to-three duel.</p></li>
+      <li><a href="./games/velvet-valley/">Velvet Valley</a><p>Take the wheel of a borrowed coupe in 1977 Los Angeles. Your first stop is the Starlight Club.</p></li>
+      <li><a href="./games/aftermarket/">AFTERMARKET</a><p>Start with an empty wallet in the financial district. Meet your Foundry contact and take your first paid gig.</p></li>
+    </ul>
+    <nav class="resource-links" aria-label="More from 200 Games">
+      <a href="./laptop-games/">Playing on a Chromebook or MacBook</a>
+      <a href="./sponsorship.html">Advertise on 200 Games</a>
+      <a href="./privacy.html">Privacy and traffic measurement</a>
+    </nav>
   </section>
-  <aside class="controls" aria-label="Television controls">
-    <div class="vents" aria-hidden="true"></div>
-    <button type="button" id="power" aria-label="TV power" aria-pressed="true">⏻</button>
-    <button type="button" id="motion" aria-label="Animate controller and static" aria-pressed="true">Ⅱ</button>
-    <span class="lamp" aria-hidden="true"></span>
-  </aside>
-  <div class="plate" aria-hidden="true">200<span> / </span>GAMES</div>
 </main>
 <script defer src="./site.js"></script>
 </body>

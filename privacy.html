@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy and visitor measurement | 200 Games</title>
+  <meta name="description" content="See how 200 Games counts visits and sponsor placements, and choose whether this browser contributes to those counts.">
+  <link rel="canonical" href="https://afkpeery.github.io/200games/privacy.html">
+  <script type="module" src="./sponsor.mjs" data-site-page="privacy"></script>
+  <style>
+    :root { color-scheme: dark; background: #171416; color: #f5eee6; font: 17px/1.65 system-ui, sans-serif; }
+    main { max-width: 40rem; margin: auto; padding: clamp(1rem,7vw,4rem) 1.25rem; }
+    h1, h2 { line-height: 1.15; } h2 { font-size: 1.3rem; margin-top: 2rem; }
+    a { color: #ffbca7; text-underline-offset: .2em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  </style>
+</head>
+<body><main>
+  <nav aria-label="Site"><a href="./">200 Games</a> · <a href="./games/">Game directory</a></nav>
+  <h1>Privacy and visitor measurement</h1>
+  <p>When you open a page in a visible tab, our counter receives the page label and adds one view. On the first measured page you open each day, your browser also sends a yes-or-no flag that adds one to our daily browser count. The day runs from midnight to midnight UTC.</p>
+  <p>Your browser stores the last counted date locally. Our analytics database stores totals by day, event and page. It contains no names, email addresses, IP addresses or browser identifiers. The counter sends requests without cookies or referrers.</p>
+  <p>Using two browsers or clearing site data can count you twice. Sharing a browser can count several people once. Test traffic is recorded separately.</p>
+  <h2 id="measurement">Your measurement choice</h2>
+  <p>Global Privacy Control and Do Not Track turn counting off. You can also save a choice for this browser. If the browser blocks storage, measurement stays off.</p>
+  <p><a href="?nvos_analytics=off#measurement">Turn measurement off</a> · <a href="?nvos_analytics=on#measurement">Turn measurement on</a></p>
+  <p id="measurement-state" role="status"></p>
+  <h2>Sponsor links and game starts</h2>
+  <p>We count the first round started in BLINKER, visible ad placements and clicks on booked sponsor links. Campaign labels in a sponsor link tell its destination which placement you clicked. <a href="./sponsorship.html#measurement">Read how sponsor placements are measured.</a></p>
+</main></body>
+</html>

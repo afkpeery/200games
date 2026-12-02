@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="en"><head>
-  <script type="module" src="../../sponsor.mjs" data-site-page="last-take"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111312"><title>Last Take — Backlot Runner</title>
+  <script type="module" src="../../sponsor.mjs" data-site-page="last-take"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111312">
+  <title>Last Take – Hollywood Backlot Runner | 200 Games</title>
+  <meta name="description" content="Run through five movie sets in a free browser runner. Dodge obstacles, follow turn cues and try the Daily Take challenge or beat your best endless distance.">
+  <link rel="canonical" href="https://afkpeery.github.io/200games/games/last-take/">
+  <meta property="og:title" content="Last Take – Hollywood Backlot Runner | 200 Games">
+  <meta property="og:description" content="Run through five movie sets in a free browser runner. Dodge obstacles, follow turn cues and try the Daily Take challenge or beat your best endless distance.">
+  <meta property="og:url" content="https://afkpeery.github.io/200games/games/last-take/">
+  <meta property="og:type" content="website">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Last Take","url":"https://afkpeery.github.io/200games/games/last-take/","description":"Run through five movie sets in a free browser runner. Dodge obstacles, follow turn cues and try the Daily Take challenge or beat your best endless distance.","genre":"Endless runner","gamePlatform":"Web browser","applicationCategory":"GameApplication","isAccessibleForFree":true}</script>
+
 <style>
 :root{color-scheme:dark;--gold:#ffb866;--muted:#c3b7a8;--line:#ffffff33;--display:Impact,"Arial Black",system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#111312;color:#fff3e4;font:14px system-ui,sans-serif;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}#game,#fx,#hud,.screen{position:fixed;inset:0}#fx,#hud{pointer-events:none}#fx{box-shadow:inset 0 0 20vmin #090603a0,inset 0 8px #100d0d,inset 0 -8px #100d0d;background:radial-gradient(ellipse at center,transparent 45%,#9d403914 76%,#013b482b 94%)}#grain{position:absolute;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 146 146' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.84' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.44' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.28;mix-blend-mode:screen}#flash{position:absolute;inset:0;opacity:0;background:#fbd49855}#flash.hit{background:radial-gradient(ellipse at 8% 83%,#8e251fbb 0,transparent 28%),radial-gradient(ellipse at 92% 19%,#823424aa 0,transparent 19%);box-shadow:inset 0 0 10vmin #8e2929}
 #hud{padding:max(20px,env(safe-area-inset-top)) clamp(16px,4vw,56px) 20px;display:flex;justify-content:space-between;align-items:flex-start}.hud-block{background:#121414b8;border-top:2px solid #9b7355;padding:8px 13px;min-width:105px;font-variant-numeric:tabular-nums}.label,.eyebrow,.badge{font:700 11px system-ui;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}.value{font:clamp(25px,4.5vw,44px) var(--display);letter-spacing:.035em;text-shadow:1px 1px #251209}.right{display:flex;gap:8px;text-align:right}.right .hud-block{min-width:57px}.right .value{font-size:26px}.controls{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:7px;z-index:5}button{font:inherit;color:inherit;background:#1a1a18;border:1px solid #ffffff4d;padding:10px 15px;cursor:pointer}button:focus-visible{outline:2px solid white;outline-offset:3px}button:hover{background:#403229}.primary{color:#1a120c;background:var(--gold);border-color:var(--gold);font-weight:900;letter-spacing:.14em;text-transform:uppercase;padding:13px 24px;min-width:168px}.primary:hover{background:#ffcd94}
@@ -11,7 +20,7 @@
 <div id="hud" hidden><div class="hud-block"><div class="label">Distance</div><div class="value"><span id="dist">0</span><small style="font:700 12px system-ui"> M</small></div><div class="label">Score <span id="score">0</span></div><div class="label" id="mode" hidden>Daily Take</div></div><div class="right"><div class="hud-block"><div class="label">CD</div><div id="cd" class="value">0</div></div><div class="hud-block"><div class="label">VHS</div><div id="vhs" class="value">0</div></div></div><div class="status"><div id="set" class="badge"></div><br><div id="power" class="badge" hidden></div><br><div id="objective" class="badge"></div><div class="meter" role="meter" id="pursuit" aria-label="Chaser pressure" aria-valuemin="0" aria-valuemax="100"><i id="heat"></i></div></div></div>
 <div id="cue"></div><div id="lane-buttons" hidden><button id="lane-l" aria-label="Shift left lane">◁</button><button id="lane-r" aria-label="Shift right lane">▷</button></div>
 <div class="controls"><button id="pause" hidden>Pause</button><button id="mute" aria-pressed="false">Mute</button></div>
-<section class="screen" id="title"><div class="panel"><span class="eyebrow">Backlot Runner</span><h1>Last<br>Take</h1><p>Five movie sets. One stunt enforcer on your heels. Keep running after the cameras cut.</p><div class="keys"><b>Turn at cues</b><span>← / → or swipe sideways</span><b>Jump / Slide</b><span>↑ / ↓ or swipe up / down</span><b>Shift lanes</b><span>A / D, tilt, or tap ◁ / ▷</span></div><div class="actions"><button class="primary" id="start">Start run</button><button id="daily" class="daily-button" aria-describedby="daily-info">Daily Take</button></div><p id="daily-info"></p><div class="actions"><button id="tilt" aria-pressed="false">Enable tilt</button></div><p id="error" hidden></p></div></section>
+<section class="screen" id="title"><div class="panel"><span class="eyebrow">Backlot Runner</span><h1>Last<br>Take</h1><p>Five movie sets. One stunt enforcer on your heels. Keep running after the cameras cut.</p><div class="keys"><b>Turn at cues</b><span>← / → or swipe sideways</span><b>Jump / Slide</b><span>↑ / ↓ or swipe up / down</span><b>Shift lanes</b><span>A / D, tilt, or tap ◁ / ▷</span></div><div class="actions"><button class="primary" id="start">Start run</button><button id="daily" class="daily-button" aria-describedby="daily-info">Daily Take</button></div><p id="daily-info"></p><div class="actions"><button id="tilt" aria-pressed="false">Enable tilt</button></div><p id="error" role="status" hidden>Last Take needs WebGL 2. Enable graphics acceleration and reload, or <a href="../blinker/" style="color:inherit">play BLINKER without WebGL</a>.</p></div></section>
 <section class="screen" id="paused" hidden><div class="panel"><span class="eyebrow">Backlot Runner</span><h2>On hold</h2><div class="actions"><button class="primary" id="resume">Resume</button><button id="finish">End run</button></div></div></section>
 <section class="screen" id="death" hidden><div class="panel"><span class="eyebrow">Run complete</span><h2>That’s a wrap</h2><p id="result"></p><p id="run-stats"></p><div class="label" id="board-label">Endless best distances · this browser</div><ol id="records" class="record"></ol><div class="actions"><button class="primary" id="restart">Run again</button><button id="menu">Main menu</button></div></div></section>
 <script>/* Bundled Three.js r180 (MIT)
@@ -3913,11 +3922,10 @@ const camera = new T.PerspectiveCamera(56, 1, .08, 160);
 let renderer;
 try {
   renderer = new T.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
-} catch (error) {
+} catch {
   $('error').hidden = false;
-  $('error').textContent = 'A browser with WebGL 2 is required.';
-  $('start').disabled = true;
-  throw error;
+  for (const id of ['start', 'daily', 'tilt', 'mute']) $(id).hidden = true;
+  return;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = T.SRGBColorSpace;

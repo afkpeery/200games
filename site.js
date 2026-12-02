@@ -12,10 +12,13 @@ const snow=document.querySelector('#snow');
 const ctx=snow.getContext('2d');
 snow.width=220;
 snow.height=130;
-const grain=ctx.createImageData(snow.width,snow.height);
+const grain=ctx?.createImageData(snow.width,snow.height);
 const preference=matchMedia('(prefers-reduced-motion: reduce)');
 let on=true;
-let moving=!preference.matches;
+let moving=!preference.matches&&!navigator.connection?.saveData;
+let inView=true;
+let pendingFrame;
+let startedRenderer=false;
 let angle=-.38;
 let age=0;
 let last=0;
@@ -37,7 +40,8 @@ function showController() {
   updatePreview();
 }
 function updatePreview() {
-  const src=!render&&!waitingForRenderer&&on&&moving?animatedImage:stillImage;
+  const animateFallback=!render&&!waitingForRenderer&&isAnimating();
+  const src=animateFallback?animatedImage:stillImage;
   if(poster.getAttribute('src')!==src) poster.src=src;
 }
 canvas.addEventListener('webglcontextlost',event=>{
@@ -48,6 +52,7 @@ canvas.addEventListener('webglcontextrestored',()=>{
   if(renderController) showController();
 });
 function drawNoise(time) {
+  if(!grain) return;
   const tracking=Math.floor(time/33)%snow.height;
   for(let y=0;y<snow.height;y++) {
     const band=Math.abs(y-tracking)<2?24:0;
@@ -69,7 +74,7 @@ function updateControls() {
   motion.setAttribute('aria-pressed',moving);
   motion.textContent=moving?'Ⅱ':'▶';
   signal.textContent=moving?'SIGNAL LIVE':'MOTION PAUSED';
-  updatePreview();
+  updateActivity();
 }
 power.addEventListener('click',()=>{on=!on;updateControls();});
 motion.addEventListener('click',()=>{moving=!moving;updateControls();});
@@ -86,31 +91,53 @@ product.addEventListener('pointermove',event=>{
   render(angle,age);
 });
 product.addEventListener('lostpointercapture',()=>{pointer=undefined;});
+function isAnimating() {
+  return on&&moving&&inView&&!document.hidden;
+}
 function frame(time) {
+  pendingFrame=undefined;
+  if(!isAnimating()) return;
   const delta=Math.min(.05,(time-last)/1000);
   last=time;
-  if(on&&moving) {
-    age+=delta;
-    if(pointer===undefined) angle+=delta*.48;
-    render?.(angle,age);
-    if(time-lastNoise>61) {drawNoise(time);lastNoise=time;}
+  age+=delta;
+  if(pointer===undefined) angle+=delta*.48;
+  render?.(angle,age);
+  if(time-lastNoise>61) {drawNoise(time);lastNoise=time;}
+  pendingFrame=requestAnimationFrame(frame);
+}
+function updateActivity() {
+  updatePreview();
+  if(!isAnimating()) {
+    if(pendingFrame!==undefined) cancelAnimationFrame(pendingFrame);
+    pendingFrame=undefined;
+    return;
   }
-  requestAnimationFrame(frame);
+  if(pendingFrame===undefined) {
+    last=performance.now();
+    pendingFrame=requestAnimationFrame(frame);
+  }
+  if(document.readyState==='complete'&&waitingForRenderer&&!startedRenderer) {
+    startedRenderer=true;
+    import('./controller.js')
+      .then(({createController})=>{
+        renderController=createController(canvas);
+        showController();
+      })
+      .catch(showFallback)
+      .finally(()=>{
+        waitingForRenderer=false;
+        updatePreview();
+      });
+  }
 }
 new ResizeObserver(()=>render?.(angle,age)).observe(product);
+if('IntersectionObserver' in window) {
+  new IntersectionObserver(([entry])=>{
+    inView=entry.isIntersecting;
+    updateActivity();
+  }).observe(cabinet);
+}
+window.addEventListener('load', updateActivity, {once:true});
+document.addEventListener('visibilitychange', updateActivity);
 updateControls();
 drawNoise(0);
-requestAnimationFrame(frame);
-
-if(waitingForRenderer) {
-  import('./controller.js')
-    .then(({createController})=>{
-      renderController=createController(canvas);
-      showController();
-    })
-    .catch(showFallback)
-    .finally(()=>{
-      waitingForRenderer=false;
-      updatePreview();
-    });
-}

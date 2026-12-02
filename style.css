@@ -62,3 +62,54 @@ button:hover,button:focus-visible{color:#fff;outline:1px solid var(--red);outlin
 .standby{position:absolute;inset:0;place-items:center;z-index:5;background:#0a0809;color:#aef0a5;letter-spacing:.22em}.standby:not([hidden]){display:grid}
 .off .lamp{background:#77362d;box-shadow:none}
 @media(max-width:680px){.cabinet{grid-template-columns:minmax(0,1fr);gap:12px}.controls{flex-direction:row;padding:0 8px;gap:15px}.vents{height:30px;margin:0 auto 0 0;max-width:130px}.screen{min-height:0;border-radius:7% / 4%}.hero{min-height:0;display:block;padding-top:28px}.product{position:relative;inset:auto;margin:-5px -14px -5px;aspect-ratio:1.12}h1{font-size:clamp(46px,11vw,75px)}.eyebrow{font-size:10px;margin-bottom:12px}footer{font-size:9px}}
+
+.home { width: min(1550px, 100%); }
+.hero-description {
+  max-width: min(32ch, 43%);
+  margin: 1.25rem 0 0;
+  color: #f4d5c8;
+  font: 500 1rem/1.5 system-ui, sans-serif;
+}
+.home-games {
+  max-width: 68rem;
+  margin: clamp(2.75rem, 7vw, 6rem) auto 1.75rem;
+  padding: 0 clamp(.5rem, 2vw, 2rem);
+}
+.home-games h2 {
+  margin: 0 0 1.25rem;
+  font: 900 clamp(2.25rem, 4.5vw, 4rem)/1 Barlow, Impact, sans-serif;
+}
+.game-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1.4rem 2rem;
+  padding: 0;
+  list-style: none;
+}
+.game-picks li { border-top: 1px solid #674741; padding-top: .8rem; }
+.game-picks a {
+  color: #ffa498;
+  font: 900 1.8rem/1.1 Barlow, Impact, sans-serif;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .16em;
+}
+.game-picks p {
+  margin: .5rem 0 0;
+  color: #e1d1c8;
+  font: 400 1rem/1.5 system-ui, sans-serif;
+}
+.resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1.6rem;
+  margin-top: 1.8rem;
+  font: 500 1rem/1.5 system-ui, sans-serif;
+}
+.resource-links a { color: #ffc4b6; text-underline-offset: .2em; }
+.home-games a:focus-visible, .resource-links a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+@media (max-width: 680px) {
+  .hero-description { max-width: 32ch; margin-top: .8rem; }
+}

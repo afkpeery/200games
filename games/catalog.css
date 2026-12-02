@@ -77,3 +77,18 @@
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
+
+.catalog-intro, .guide p {
+  max-width: 65ch;
+  color: #ead8cd;
+  font: 400 1rem/1.6 system-ui, sans-serif;
+}
+.catalog-intro { margin: -0.25rem 0 1.35rem; }
+.game-list span { font: 400 1rem/1.45 system-ui, sans-serif; }
+.guide h2 {
+  margin: 1.8rem 0 .5rem;
+  font: 900 clamp(1.65rem, 4vw, 2.3rem)/1.1 Barlow, Impact, sans-serif;
+}
+.guide p { margin: .65rem 0 1rem; }
+.guide a:not(.mark) { color: #ffc4b6; text-underline-offset: .2em; }
+.guide kbd { color: var(--ink); font-size: .95em; }

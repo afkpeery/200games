@@ -13,7 +13,7 @@ function browser() {
   const doc = new EventTarget();
   doc.visibilityState = 'visible';
   doc.querySelector = () => null;
-  Object.assign(win, { document: doc, fetch: async (...args) => win.requests.push(args), requests: [],
+  Object.assign(win, { document: doc, fetch: async (...args) => { win.requests.push(args); return { ok: true }; }, requests: [],
     location: new URL('https://afkpeery.github.io/200games/'), navigator: {},
     localStorage: storage(), sessionStorage: storage() });
   return win;
@@ -82,13 +82,45 @@ test('only production foreground pages count and a BLINKER start counts once', (
   win.dispatchEvent(new Event('blinker:start'));
   assert.equal(win.requests.length, 2);
   const records = win.requests.map(([, r]) => JSON.parse(r.body));
-  assert.deepEqual(records[0], { site: '200games', event: 'page_view', slot: 'blinker', qa: true });
+  assert.deepEqual(records[0], { site: '200games', event: 'page_view', slot: 'blinker', qa: true, daily: true });
   assert.equal(records[1].event, 'game_start');
   assert.equal(win.requests[0][1].credentials, 'omit');
   assert.equal(win.requests[0][1].referrerPolicy, 'no-referrer');
   win.location = new URL('http://localhost:8000');
   mount(win, 'home');
   assert.equal(win.requests.length, 2);
+});
+
+test('daily flag coalesces pages and tabs, with separate production and QA dates', async () => {
+  const win = browser();
+  let queue = Promise.resolve();
+  win.navigator.locks = { request: (_name, fn) => (queue = queue.then(fn)) };
+  mount(win, 'home'); mount(win, 'laptop-guide');
+  await queue;
+  win.location.search = '?nvos_qa=1';
+  mount(win, 'sponsorship');
+  await queue;
+  win.localStorage.setItem('200games:last-qa-day', '2000-01-01');
+  mount(win, 'privacy');
+  await queue;
+  const flags = win.requests.map(([, r]) => JSON.parse(r.body)).map(r => [r.slot, r.qa, r.daily]);
+  assert.deepEqual(flags, [['home', false, true], ['laptop-guide', false, undefined],
+    ['sponsorship', true, true], ['privacy', true, true]]);
+});
+
+test('failed delivery releases the day marker and an opt-out blocks open tabs', async () => {
+  const win = browser();
+  win.fetch = async () => ({ ok: false });
+  mount(win, 'home');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(win.localStorage.getItem('200games:last-visit-day'), undefined);
+  const fetches = [];
+  win.fetch = async (...args) => { fetches.push(args); return { ok: true }; };
+  mount(win, 'blinker');
+  win.localStorage.setItem('200games:analytics-off', '1');
+  win.dispatchEvent(new Event('blinker:start'));
+  assert.equal(fetches.length, 1);
+  assert.equal(JSON.parse(fetches[0][1].body).daily, true);
 });
 
 test('invalid destinations and dates fail closed', () => {
