@@ -35,8 +35,9 @@ function observations(win) {
 const offer = { name: 'Fixture', cta: 'Event', campaign: 'test-flight', destination: 'https://example.org/?id=1',
   start: '2020-01-01', end: '2099-01-01' };
 
-test('every playable route and both placements are wired', () => {
-  const routes = { home: 'index.html', directory: 'games/index.html' };
+test('every public route and both placements are wired', () => {
+  const routes = { home: 'index.html', directory: 'games/index.html', 'laptop-guide': 'laptop-games/index.html',
+    sponsorship: 'sponsorship.html', privacy: 'privacy.html' };
   for (const slug of ['aftermarket', 'blinker', 'chroma', 'last-take', 'velvet-valley']) {
     routes[slug] = 'games/' + slug + '/index.html';
   }

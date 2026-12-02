@@ -26,6 +26,7 @@ const mats={};function mat(c){return mats[c]??=new T.MeshStandardMaterial({color
 // Group fixed scenery by city block, so the renderer can cull whole blocks
 // and draw repeated architectural details in a single instanced call.
 const cityBlocks = new Map();
+const scenery = [];
 const unitBox = new T.BoxGeometry();
 function cityBox(w, h, d, color, x = 0, y = 0, z = 0) {
   const transform = new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z);
@@ -42,6 +43,8 @@ function finishCity() {
     transforms.forEach((transform, index) => mesh.setMatrixAt(index, transform));
     mesh.castShadow = mesh.receiveShadow = shadows;
     mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
+    scenery.push(mesh);
     scene.add(mesh);
   }
   cityBlocks.clear();
@@ -91,6 +94,36 @@ const expansion=expand({scene,avatar,camera,box,sign,buildings,toast,npcs,active
 finishCity();
 const clock=new T.Clock();
 let elapsed = 0, slowFrames = 0, redraw = true;
+let shortView = false;
+const nearestPoint = new T.Vector3();
+function useShortView() {
+  shortView = true;
+  renderer.setPixelRatio(Math.min(.55,renderer.getPixelRatio()));
+  scene.fog.density = .011;
+  // Long-distance navigation still uses the gold marker and the minimap.
+  beacon.traverse(part => { if (part.material) part.material.fog = false; });
+  const materials = new Map();
+  for (const mesh of scenery) {
+    const source = mesh.material;
+    if (!materials.has(source)) {
+      materials.set(source, new T.MeshLambertMaterial({color:source.color, map:source.map}));
+    }
+    mesh.material = materials.get(source);
+  }
+}
+function updateShortView() {
+  const horizon = 145;
+  for (const mesh of scenery) {
+    mesh.boundingBox.clampPoint(camera.position,nearestPoint);
+    mesh.visible = nearestPoint.distanceToSquared(camera.position) < horizon*horizon;
+  }
+  for (const {c} of traffic) {
+    c.visible = c.position.distanceToSquared(camera.position) < horizon*horizon;
+  }
+  for (const {model} of npcs) {
+    model.visible = model.position.distanceToSquared(camera.position) < horizon*horizon;
+  }
+}
 // Preserve crisp rendering on capable GPUs. Keep the simulation responsive on
 // machines that repeatedly miss even a 24 fps frame budget.
 function adaptQuality(delta) {
@@ -103,6 +136,8 @@ function adaptQuality(delta) {
     renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), 1));
   } else if (renderer.getPixelRatio() > .67) {
     renderer.setPixelRatio(Math.max(.67, renderer.getPixelRatio() * .8));
+  } else if (!shortView) {
+    useShortView();
   }
 }
 function animate(){requestAnimationFrame(animate);
@@ -112,5 +147,6 @@ redraw=false;
 adaptQuality(delta);
 const dt=Math.min(delta,.08);elapsed+=dt;music(dt);if(active&&!paused&&!dialog){const forward=keys.w||keys.arrowup,back=keys.s||keys.arrowdown;const steer=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);if(inCar){speed+=(forward?19:back?-16:-speed*1.1)*dt;speed=T.MathUtils.clamp(speed,-13,44);if(keys[' '])speed*=Math.pow(.04,dt);angle+=steer*speed*.029*dt;const old=player.position.clone();player.position.x-=Math.sin(angle)*speed*dt;player.position.z-=Math.cos(angle)*speed*dt;if(blocked(player.position,2)){player.position.copy(old);speed*=-.25}player.rotation.y=angle;avatar.position.copy(player.position)}else{angle+=steer*2.5*dt;const v=(forward?1:back?-1:0)*(keys.shift?9:5);const old=avatar.position.clone();avatar.position.x-=Math.sin(angle)*v*dt;avatar.position.z-=Math.cos(angle)*v*dt;if(blocked(avatar.position,.4))avatar.position.copy(old);avatar.rotation.y=angle;gait(avatar,elapsed,!!v);speed=0}const focus=inCar?player:avatar;focus.position.x=T.MathUtils.clamp(focus.position.x,-309,309);focus.position.z=T.MathUtils.clamp(focus.position.z,-309,309);for(const t of traffic){if(t.c.position.distanceTo(focus.position)<10)continue;if(t.vertical){t.c.position.z-=t.v*dt;if(t.c.position.z<-310)t.c.position.z=310}else{t.c.position.x+=t.v*dt;if(t.c.position.x>310)t.c.position.x=-310}}for(const n of npcs)gait(n.model,elapsed+n.x,false);$('speed').textContent=inCar?String(Math.round(Math.abs(speed)*2.24)).padStart(2,'0'):'—';$('mode').textContent=inCar?'1972 PALOMINO · COUPE':'ON FOOT · '+profile.name.toUpperCase();const m=missions[Math.min(stage,missions.length-1)],distance=Math.hypot(focus.position.x-m.x,focus.position.z-m.z);$('distance').textContent=finished?'FREE ROAM':`${Math.round(distance)} M TO DESTINATION`;const near=nearestNpc();$('prompt').textContent=inCar?(Math.abs(speed)<3?'F · Exit car':''):near&&near.distance<5?'E · Talk to '+near.n.name:(avatar.position.distanceTo(player.position)<7?'F · Enter Palomino':'');map();expansion.tick(dt)}
 
-if(active){const focus=inCar?player:avatar;const range=inCar?14:7;const offset=new T.Vector3(Math.sin(angle)*range,inCar?7:4.5,Math.cos(angle)*range);const desired=focus.position.clone().add(offset);camera.position.lerp(desired,1-Math.exp(-dt*4));camera.lookAt(focus.position.x,focus.position.y+1.8,focus.position.z);sun.position.set(focus.position.x-140,focus.position.y+100,focus.position.z-230);sun.target.position.copy(focus.position)}else{camera.position.set(35+Math.sin(elapsed*.035)*5,8.8,92);camera.lookAt(-13,8,-100)}diamond.rotation.y+=dt;ring.scale.setScalar(1+Math.sin(elapsed*2)*.06);renderer.render(scene,camera)}animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);redraw=true});
+if(active){const focus=inCar?player:avatar;const range=inCar?14:7;const offset=new T.Vector3(Math.sin(angle)*range,inCar?7:4.5,Math.cos(angle)*range);const desired=focus.position.clone().add(offset);camera.position.lerp(desired,1-Math.exp(-dt*4));camera.lookAt(focus.position.x,focus.position.y+1.8,focus.position.z);sun.position.set(focus.position.x-140,focus.position.y+100,focus.position.z-230);sun.target.position.copy(focus.position)}else{camera.position.set(35+Math.sin(elapsed*.035)*5,8.8,92);camera.lookAt(-13,8,-100)}diamond.rotation.y+=dt;ring.scale.setScalar(1+Math.sin(elapsed*2)*.06);if (shortView) updateShortView();
+renderer.render(scene,camera)}animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);redraw=true});
 }
