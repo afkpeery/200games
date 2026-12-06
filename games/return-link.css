@@ -1,0 +1,27 @@
+/* Directory navigation is secondary to each game's existing start and resume controls. */
+a.catalog-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: .2rem .65rem;
+  border-radius: .25rem;
+  background: #171613;
+  color: #f3eee2;
+  font: 600 .9375rem/1.25 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  text-transform: none;
+}
+a.catalog-return:hover { background: #34312b; }
+a.catalog-return:focus-visible { outline: 2px solid #fff5b4; outline-offset: 2px; }
+
+.blinker-return { justify-self: start; margin-block: .5rem; }
+#game[data-phase="running"] .blinker-return { display: none; }
+#overlay .catalog-return { margin-top: .6rem; }
+#overlay:not(.hidden) ~ .touch { display: none; }
+
+/* Velvet Valley keeps its header mounted during play and character creation. */
+body.playing header .catalog-return,
+body:has(#characterEditor:not([hidden])) header .catalog-return { display: none; }

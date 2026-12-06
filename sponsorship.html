@@ -7,6 +7,7 @@
   <title>Advertise on 200 Games · Browser arcade sponsorships</title>
   <meta name="description" content="See the two text ad placements on 200 Games, preview the game directory and BLINKER, and find out how visible ads and clicks are measured.">
   <link rel="canonical" href="https://afkpeery.github.io/200games/sponsorship.html">
+  <link rel="stylesheet" href="./sponsor.css">
   <script type="module" src="./sponsor.mjs" data-site-page="sponsorship"></script>
   <style>
     :root { color-scheme: dark; font: 17px/1.6 system-ui,sans-serif; color: #f4eee5; background: #181417; }
@@ -19,6 +20,13 @@
     dd { margin: .25rem 0 1rem; }
     a { color: #ffbca7; text-underline-offset: .2em; }
     a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    .preview-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+    .preview-fields[hidden] { display: none; }
+    .preview-fields label { display: grid; gap: .2rem; }
+    .preview-fields input { font: inherit; min-width: 0; padding: .45rem .6rem; color: inherit; background: #211c20; border: 1px solid #aa949b; border-radius: .3rem; }
+    .preview-fields input:focus-visible { outline: 2px solid #ffbca7; outline-offset: 2px; }
+    .sponsor-example { margin-inline: 0; }
+    .sponsor-example .sponsor-cta { text-decoration: underline; }
     footer { margin-top: 2rem; }
   </style>
 </head>
@@ -33,8 +41,20 @@
     <dt><a href="./games/blinker/">BLINKER</a></dt>
     <dd>Reach players on the 60-second keyboard challenge. The text ad sits below the play area and quick controls.</dd>
   </dl>
-  <h2>Request a preview</h2>
-  <p>Reply to your 200 Games invitation with the placement you prefer, your proposed wording and the page you want players to visit. You can also <a href="https://github.com/afkpeery/200games/issues/new?title=Sponsorship%20inquiry">start a public sponsorship inquiry on GitHub</a>. Keep private campaign details in email.</p>
+  <section aria-labelledby="preview">
+    <h2 id="preview">Preview your ad</h2>
+    <p>Both placements use this format. <span id="preview-instructions" hidden>Try your wording below. It stays in this tab.</span></p>
+    <div class="preview-fields" id="preview-fields" hidden>
+      <label>Sponsor name <input id="preview-name" placeholder="Your studio" autocomplete="off"></label>
+      <label>Link text <input id="preview-link" placeholder="Watch the trailer" autocomplete="off"></label>
+    </div>
+    <figure class="sponsor-example" aria-label="Sample sponsor placement">
+      <div><span class="sponsor-label">Sponsored</span><strong class="sponsor-title" id="example-name">Your studio</strong></div>
+      <span class="sponsor-cta" id="example-link">Watch the trailer</span>
+    </figure>
+  </section>
+  <h2>Ask about a placement</h2>
+  <p>Reply to your 200 Games invitation with the placement you prefer, your wording and the page you want players to visit. You can also <a href="https://github.com/afkpeery/200games/issues/new?title=Sponsorship%20inquiry">start a public sponsorship inquiry on GitHub</a>. Keep private campaign details in email.</p>
   <h2 id="measurement">What we count</h2>
   <p>A placement counts as visible when at least half of it is on screen for one continuous second in a foreground tab. We count a booked ad’s visible placements and link clicks at most once each per page load. Open spots are counted separately. A campaign link includes tags so the advertiser can recognize incoming visits.</p>
   <p>The arcade also measures page views, first BLINKER starts per page load and an estimate of daily browsers. The daily estimate uses a date stored on the device. A person who uses two browsers can count twice. No visitor ID or tracking cookie is used.</p>
@@ -42,5 +62,18 @@
   <p><a href="?nvos_analytics=off#measurement">Turn measurement off</a> · <a href="?nvos_analytics=on#measurement">Turn measurement on</a></p>
   <p id="measurement-state" role="status"></p>
   <footer><a href="./privacy.html">Privacy and visitor measurement</a></footer>
-</main></body>
+</main>
+<script type="module">
+  for (const field of ['name', 'link']) {
+    const input = document.getElementById('preview-' + field);
+    const example = document.getElementById('example-' + field);
+    const initialText = example.textContent;
+    const update = () => { example.textContent = input.value.trim() || initialText; };
+    input.addEventListener('input', update);
+    update();
+  }
+  document.getElementById('preview-fields').hidden = false;
+  document.getElementById('preview-instructions').hidden = false;
+</script>
+</body>
 </html>
