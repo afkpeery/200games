@@ -50,7 +50,9 @@ function finishCity() {
   cityBlocks.clear();
 }
 cityBox(1600,1,1600,0x9d9771,0,-.6,0);const roads=[-240,-120,0,120,240];for(const x of roads){cityBox(20,.07,620,0x505054,x,0,0);cityBox(620,.08,20,0x505054,0,0,x);for(let z=-300;z<300;z+=12){cityBox(.22,.09,5,0xc4b081,x,.06,z);cityBox(5,.1,.22,0xc4b081,z,.06,x)}for(const a of [-1,1]){cityBox(2,.35,620,0xb5aa91,x+a*11,.12,0);cityBox(620,.35,2,0xb5aa91,0,.12,x+a*11)}}
-let seed=1977;function rand(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}const buildings=[];const colors=[0xb6957a,0xd5bf9a,0xcca78a,0x928d80,0xc7ac91,0xb57e64];for(let x=-300;x<=300;x+=30)for(let z=-300;z<=300;z+=30){if(roads.some(r=>Math.abs(x-r)<20||Math.abs(z-r)<20))continue;const w=20+rand()*5,d=19+rand()*5,h=7+rand()*17;cityBox(w,h,d,colors[Math.floor(rand()*colors.length)],x,h/2,z);buildings.push({x,z,w:w/2+2,d:d/2+3});cityBox(w+1,.6,d+1,0xe0c7a0,x,h,z);for(let f=3;f<h-1;f+=4)for(let q=-w/2+3;q<w/2-1;q+=5){cityBox(2,1.8,.12,0x4d6060,x+q,f,z-d/2-.1);cityBox(2,1.8,.12,0x7b7764,x+q,f,z+d/2+.1)}if(rand()>.6)cityBox(w*.6,1,d*.5,0x8a8375,x,h+1,z)}
+const windowColors = [0x4d6060, 0x7b7764];
+const windowMaterials = new Set(windowColors.map(color => mat(color)));
+let seed=1977;function rand(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}const buildings=[];const colors=[0xb6957a,0xd5bf9a,0xcca78a,0x928d80,0xc7ac91,0xb57e64];for(let x=-300;x<=300;x+=30)for(let z=-300;z<=300;z+=30){if(roads.some(r=>Math.abs(x-r)<20||Math.abs(z-r)<20))continue;const w=20+rand()*5,d=19+rand()*5,h=7+rand()*17;cityBox(w,h,d,colors[Math.floor(rand()*colors.length)],x,h/2,z);buildings.push({x,z,w:w/2+2,d:d/2+3});cityBox(w+1,.6,d+1,0xe0c7a0,x,h,z);for(let f=3;f<h-1;f+=4)for(let q=-w/2+3;q<w/2-1;q+=5){cityBox(2,1.8,.12,windowColors[0],x+q,f,z-d/2-.1);cityBox(2,1.8,.12,windowColors[1],x+q,f,z+d/2+.1)}if(rand()>.6)cityBox(w*.6,1,d*.5,0x8a8375,x,h+1,z)}
 const palmTrunk = new T.CylinderGeometry(.22, .6, 1, 7);
 const palmLeaf = new T.ConeGeometry(2, 12, 3);
 function palm(x, z, height) {
@@ -87,7 +89,7 @@ function blocked(p,r){if(p.y>90)return false;return buildings.some(b=>Math.abs(p
 function toggleCar(){if(!active||paused||dialog)return;if(expansion.inside){toast('Leave the building before entering a car.');return}if(inCar){if(Math.abs(speed)>3){toast('Slow down before getting out.');return}const candidates=[-1,1].map(side=>new T.Vector3(player.position.x+Math.cos(angle)*4*side,0,player.position.z-Math.sin(angle)*4*side));const exit=candidates.find(p=>!blocked(p,.5));if(!exit){toast('Both doors are blocked. Move the car.');return}avatar.position.copy(exit);avatar.visible=true;inCar=false;speed=0;toast('ON FOOT · WASD move · Shift run · E talk · F enter car')}else if(avatar.position.distanceTo(player.position)<7){inCar=true;avatar.visible=false;angle=player.rotation.y;toast('PALOMINO · WASD drive · Space brake · F exit')}else toast('Walk closer to your Palomino to enter.')} 
 const npcSpecs=[['FRANKIE BELL',-4,-120,'The show goes on.','Everyone sees the stars. I see the people who get them to work on time. Keep following that gold marker.','#9a5536'],['JUNE VEGA',120,116,'A little perspective.','The Valley is full of promises. Keep yours and you will always have a place on my crew.','#8f745b'],['ELI MERCER',-120,236,'The producer’s assistant.','The boss is inside. I handle the envelopes. They call me Eli too — small town, Hollywood.','#5d6863'],['ROSA CRUZ',240,-120,'Light finds a way.','A good crew can make a warehouse feel like the whole world. We just need the right lights.','#804939'],['NICO REYES',-120,-240,'Old glass, new stories.','Real lenses have character. Same goes for people. Stop by if June needs equipment.','#586a72'],['MILES CARTER',12,40,'Welcome to Ventura.','Your dark coupe is parked just down the road. Press F beside it. There is work waiting at Starlight.','#70583f'],['DANA FOX',-132,8,'Between takes.','I came here to act. Turns out I am pretty good at fixing engines too. Everyone gets a second role in this town.','#7a5b66']];const npcs=npcSpecs.map(([name,x,z,heading,line,jacket])=>{const model=person({jacket,skin:name==='MILES CARTER'?'#72503c':'#bd9273'});model.position.set(x,0,z);model.rotation.y=Math.PI/3;scene.add(model);const label=sign(name,8,1.5,'#fff0cf','#352d24');label.position.set(x,4.4,z);scene.add(label);return{name,x,z,heading,line,model,label}});function nearestNpc(){let best=null;for(const n of npcs){const distance=avatar.position.distanceTo(n.model.position);if(!best||distance<best.distance)best={n,distance}}return best}
 // Asphalt aggregate, worn stucco and brick joints are drawn locally and need no asset service.
-function surface(color,type){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#'+new T.Color(color).getHexString();x.fillRect(0,0,256,256);let seed=91;const r=()=>{seed=seed*16807%2147483647;return seed/2147483647};for(let i=0;i<13000;i++){x.fillStyle=r()>.5?'#ffffff0c':'#00000012';x.fillRect(r()*256,r()*256,1+r()*2,1+r()*2)}if(type==='brick'){x.strokeStyle='#30291e33';x.lineWidth=2;for(let y=0;y<256;y+=32){x.beginPath();x.moveTo(0,y);x.lineTo(256,y);x.stroke();for(let a=(y%64?32:0);a<256;a+=64){x.beginPath();x.moveTo(a,y);x.lineTo(a,y+32);x.stroke()}}}const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(type==='road'?16:2,type==='road'?16:2);t.colorSpace=T.SRGBColorSpace;return t}for(const color of colors){const m=mat(color);m.map=surface(color,color===0xb57e64?'brick':'stucco');m.color.set(0xffffff);m.needsUpdate=true}const asphalt=mat(0x505054);asphalt.map=surface(0x505054,'road');asphalt.color.set(0xffffff);asphalt.needsUpdate=true;
+function surface(color,type){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#'+new T.Color(color).getHexString();x.fillRect(0,0,256,256);let seed=91;const r=()=>{seed=seed*16807%2147483647;return seed/2147483647};for(let i=0;i<13000;i++){x.fillStyle=r()>.5?'#ffffff0c':'#00000012';x.fillRect(r()*256,r()*256,1+r()*2,1+r()*2)}if(type==='brick'){x.strokeStyle='#30291e33';x.lineWidth=2;for(let y=0;y<256;y+=32){x.beginPath();x.moveTo(0,y);x.lineTo(256,y);x.stroke();for(let a=(y%64?32:0);a<256;a+=64){x.beginPath();x.moveTo(a,y);x.lineTo(a,y+32);x.stroke()}}}const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(type==='road'?16:2,type==='road'?16:2);t.colorSpace=T.SRGBColorSpace;return t}for(const color of colors){const m=mat(color);m.userData.buildingWall=true;m.map=surface(color,color===0xb57e64?'brick':'stucco');m.color.set(0xffffff);m.needsUpdate=true}const asphalt=mat(0x505054);asphalt.map=surface(0x505054,'road');asphalt.color.set(0xffffff);asphalt.needsUpdate=true;
 const edit=document.createElement('section');edit.id='characterEditor';edit.hidden=true;edit.innerHTML=`<span class="eyebrow">YOUR PLACE IN THE PICTURE</span><h2>Create your character</h2><p>Weathered leather, woven denim, a face of your own.</p><label>Name<input id="charName" maxlength="24"></label><label>Skin tone<select id="charSkin"><option value="#ae8064">Warm tan</option><option value="#d5ad8b">Light</option><option value="#72503c">Deep brown</option><option value="#95654c">Medium brown</option></select></label><label>Leather jacket<select id="charJacket"><option value="#65402b">Tobacco</option><option value="#292c2d">Charcoal</option><option value="#814230">Oxblood</option><option value="#5b6452">Olive</option></select></label><label>Denim<select id="charPants"><option value="#344c60">Indigo</option><option value="#718894">Faded blue</option><option value="#383a3c">Washed black</option></select></label><button class="play" id="saveCharacter">SAVE & PLAY →</button>`;document.body.appendChild(edit);function customize(){if(dialog)return;paused=true;$('pausepanel').hidden=true;edit.hidden=false;$('charName').value=profile.name;$('charSkin').value=profile.skin;$('charJacket').value=profile.jacket;$('charPants').value=profile.pants} $('saveCharacter').onclick=()=>{profile.name=$('charName').value.trim()||'Eli Mercer';profile.skin=$('charSkin').value;profile.jacket=$('charJacket').value;profile.pants=$('charPants').value;const replacement=person(profile);for(const key of ['skin','jacket','pants']){const old=avatar.userData.materials[key];old.map.dispose();old.dispose();const next=replacement.userData.materials[key];avatar.traverse(o=>{if(o.material===old)o.material=next});avatar.userData.materials[key]=next}replacement.traverse(o=>{if(o.geometry)o.geometry.dispose()});$('hud').querySelector('.wallet>span').textContent=profile.name.toUpperCase();save();edit.hidden=true;paused=false;$('pause').textContent='Ⅱ PAUSE';if(!active)start();toast('Your character is ready. C · Customize anytime')};const customizeButton=document.createElement('button');customizeButton.className='small';customizeButton.textContent='C · CUSTOMIZE CHARACTER';customizeButton.onclick=customize;$('menu').insertBefore(customizeButton,$('menu').querySelector('.menufoot'));const touchF=document.createElement('button');touchF.textContent='F';touchF.onclick=toggleCar;document.querySelector('.mobile').appendChild(touchF);const startOriginal=$('start').onclick;$('start').onclick=()=>{startOriginal();let hasCharacter=false;try{hasCharacter=!!localStorage.getItem('velvet-character')}catch{}if(!hasCharacter)customize();else toast('WASD · Walk | E · Talk | F · Enter car | C · Customize')};
 
 const expansion=expand({scene,avatar,camera,box,sign,buildings,toast,npcs,active:()=>active,locked:()=>!active||paused||dialog,inCar:()=>inCar,angle:()=>angle,setAngle:a=>{angle=a},keys:()=>keys,reward:n=>{cash+=n;save();updateMission()},prompt:t=>{$('prompt').textContent=t}});enhance({scene,renderer,player,traffic,buildings,box,cityBox,mat,sun});
@@ -96,6 +98,26 @@ const clock=new T.Clock();
 let elapsed = 0, slowFrames = 0, redraw = true;
 let shortView = false;
 const nearestPoint = new T.Vector3();
+// On slower GPUs paint the window rows into the six shared wall textures.
+function facadeTexture(source) {
+  const tile = document.createElement('canvas');
+  tile.width = source.image.width;
+  tile.height = source.image.height;
+  const paint = tile.getContext('2d');
+  paint.drawImage(source.image, 0, 0);
+  paint.fillStyle = '#526362';
+  for (const x of [.08, .58]) {
+    for (const y of [.09, .59]) {
+      paint.fillRect(x*tile.width, y*tile.height, .16*tile.width, .18*tile.height);
+    }
+  }
+  const map = new T.CanvasTexture(tile);
+  map.colorSpace = source.colorSpace;
+  map.wrapS = source.wrapS;
+  map.wrapT = source.wrapT;
+  map.repeat.copy(source.repeat);
+  return map;
+}
 function useShortView() {
   shortView = true;
   renderer.setPixelRatio(Math.min(.55,renderer.getPixelRatio()));
@@ -103,10 +125,18 @@ function useShortView() {
   // Long-distance navigation still uses the gold marker and the minimap.
   beacon.traverse(part => { if (part.material) part.material.fog = false; });
   const materials = new Map();
-  for (const mesh of scenery) {
+  for (let index = scenery.length - 1; index >= 0; index--) {
+    const mesh = scenery[index];
     const source = mesh.material;
+    if (windowMaterials.has(source)) {
+      scene.remove(mesh);
+      scenery.splice(index, 1);
+      mesh.dispose();
+      continue;
+    }
     if (!materials.has(source)) {
-      materials.set(source, new T.MeshLambertMaterial({color:source.color, map:source.map}));
+      const map = source.userData.buildingWall ? facadeTexture(source.map) : source.map;
+      materials.set(source, new T.MeshLambertMaterial({color:source.color, map}));
     }
     mesh.material = materials.get(source);
   }
