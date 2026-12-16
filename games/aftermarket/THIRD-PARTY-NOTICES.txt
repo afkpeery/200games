@@ -359,3 +359,18 @@ Clothing, footwear, hair, eyes, eyebrow and skin assets from makehuman_system
 in the CC0 system asset pack. Fitted, masked, triangulated and converted
 into compact game rigs by scripts/people.py. Textures encoded as WebP.
 The game uses the CC0 data only. No MakeHuman application code is included.
+
+--- Additional Meridian graphics and animation ---
+Poly Haven CC0 sources above also supply 2K diffuse and OpenGL normal maps,
+a 4K asphalt diffuse map and 1K displacement and ambient occlusion maps.
+MakeHuman CC0 assets include expression targets, eyelid and eyebrow movement,
+finger targets, higher density eyes, and cloth normal maps. The additional
+hair strands, stitching, traffic and storefront details are procedural.
+
+Walking motion adapted from CMU Graphics Lab Motion Capture Database,
+subject 02, trial 01. This database was created with funding from NSF EIA-0196217.
+http://mocap.cs.cmu.edu/subjects/02/02_01.amc
+http://mocap.cs.cmu.edu/subjects/02/02.asf
+http://mocap.cs.cmu.edu/faqs.php
+"The motion capture data may be copied, modified, or redistributed without permission."
+One cycle was retargeted and resampled for src/walk-cycle.js.
