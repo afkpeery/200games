@@ -1,9 +1,9 @@
 """Build the three independent Satin Room performers from the bundled MRP2 rigs.
 
 All costume pieces are generated in centimeters around the original joint frames.
-A sealed garment replaces the entire original torso and pelvis. The only mesh
-using the skin map is the face and neck above the raised collar. Hands retain
-their finger topology, now grouped under the opaque glove material.
+The fitted bikini top and briefs share a closed shell with the visible waist.
+There is no body underneath either piece to clip through during the revue.
+Hands retain their finger topology, grouped under the opaque glove material.
 """
 
 import io
@@ -21,7 +21,10 @@ COLORS = {
     "pearl": ("8e8694", "e8dac8", "fff5db", "b2bbcc", "ddd1bf", "a796ad", "312a3d", "fffcf5"),
     "kit": ("0b1851", "14358e", "335fe7", "dcecff", "11205e", "ac8bff", "121830", "f4fdff"),
 }
-# The first welded component is the lined body, ring-seamed at the back.
+# Individual pattern grading for the hips, waist, upper torso and thighs.
+FIT = {"ruby": (1.16, 1.04, 1.13, 1.08), "pearl": (1.20, 1.11, 1.16, 1.12),
+       "kit": (1.12, 1.02, 1.11, 1.06)}
+# The first welded component is the continuous torso, ring-seamed at the back.
 RINGS = 41
 PANELS = 48
 TAU = 2 * np.pi
@@ -31,72 +34,127 @@ def palette(role):
     return np.asarray([list(bytes.fromhex(c)) for c in COLORS[role]], float)
 
 
+def complexion(role):
+    """Match the skin already visible above the costume's necklace."""
+    pivots, parts = read(CAST[role])
+    _, vertices, _, colors, _ = parts[5]
+    neck = vertices[:, 2] - pivots[2, 2]
+    return np.median(colors[(neck > 0) & (neck < 4), :3], axis=0)
+
+
+def cuts(role, angle):
+    """Waist, lower edge of the top, and neckline in local fitting units."""
+    side = np.sin(angle) ** 2
+    if role == "ruby":
+        return 9.1 + 2.1 * side, 30.2 - 1.4 * side, 44.9 + 2.5 * np.sin(2 * angle) ** 2
+    if role == "pearl":
+        flutes = np.sin(4 * angle) ** 2
+        return 10.2 + 0.8 * flutes, 28.9 + 0.8 * flutes, 45.5 + 0.9 * flutes
+    return 9.8 - 1.3 * np.sin(angle), 29.7 + 1.1 * np.sin(angle), 45.4 + 1.5 * side
+
+
 def atlas(role):
     """Sewing pattern in cylindrical UV space. All channels are opaque RGB."""
     pal = palette(role)
+    skin = complexion(role)
     dim = 1024
     v, u = (np.indices((dim, dim), dtype=float) + 0.5) / dim
-    a = np.abs(u - 0.5) * TAU
-    h = 1 - (v - 0.012) / 0.628
-    # Satin seams, boning, a scalloped high yoke and contrast hip edging.
-    high = 0.72 + 0.084 * np.sin(3.1 * a) - 0.08 * np.clip(a - 0.9, 0, 1)
-    low = 0.04 + 0.265 * np.sin(a) ** 2
-    ribs = a + 0.047 * np.sin((h - 0.49) * 7) * np.sin(2 * a)
-    piping = np.abs(np.sin(ribs * 7))
-    zone = (h >= low) & (h <= high)
+    angle = np.clip((u - 0.5) / 0.98, -0.5, 0.5) * TAU
+    a = np.abs(angle)
+    h = 59.0 - (v - 0.012) * 71.0 / 0.628
+    waist, underband, neckline = cuts(role, angle)
+    # High-waisted briefs over opaque stockings. All fabric and lining are
+    # on the same continuous surface, including the concealed bottom cap.
+    hem = -10.5 + 15.1 * np.sin(angle) ** 2
+    bottom = (h >= hem) & (h <= waist)
+    top = (h >= underband) & (h <= neckline)
+    # These straps bend over the high point of each shoulder.
+    reach = np.clip((h - 45) / 9, 0.0, 1.0)
+    strap = np.abs(np.abs(a - np.pi / 2) - 0.88 * np.sqrt(1 - reach**2))
+    straps = (strap < 0.145) & (h > neckline) & (h < 54.7)
+    cloth = bottom | top | straps
     color = np.broadcast_to(pal[6], (*a.shape, 3)).copy()
-    color[zone] = pal[1]
-    color[zone & (np.cos(ribs * 7) < -0.35)] = pal[0]
-    color[zone & (a < 0.39)] = pal[2]
-    color[zone & (piping < 0.085)] = pal[3]
-    color[zone & (a < 0.021)] = pal[3]
-    color[(np.abs(high - h) < 0.009) | (np.abs(low - h) < 0.008)] = pal[3]
-    color[(h > high + 0.045) & (np.abs(a - 0.6) < 0.045)] = pal[3]
-    band = np.abs(h - 0.385 - 0.063 * np.abs(np.sin(a)))
+    color[cloth] = pal[1]
     if role == "ruby":
-        # Paired diamond clasps on scarlet fan panels.
-        diamond = np.abs((h * 12) % 1 - 0.5) + a * 1.12
-        color[zone & (a < 0.4) & (np.abs(diamond - 0.42) < 0.065)] = pal[3]
-        color[zone & (diamond < 0.15)] = pal[7]
+        # Gold fan ribs radiate out from matching scarlet center panels.
+        fan = a + 0.12 * np.sin((h - 35) * 0.21) * np.sin(2 * a)
+        color[cloth & (np.cos(fan * 10) < -0.35)] = pal[0]
+        color[cloth & (a < 0.3)] = pal[2]
+        color[cloth & (np.abs(np.sin(fan * 10)) < 0.095)] = pal[3]
+        diamond = np.abs(((h + 2) / 6) % 1 - 0.5) + a * 1.4
+        color[cloth & (np.abs(diamond - 0.42) < 0.065)] = pal[3]
+        color[cloth & (diamond < 0.15)] = pal[7]
     elif role == "pearl":
-        # Nested Art Deco scallops cross the longitudinal seams.
-        scallop = np.abs((h * 6 + 0.33 * np.cos(a * 8)) % 1 - 0.5)
-        color[zone & (scallop < 0.07)] = pal[3]
-        color[zone & (scallop < 0.23) & (scallop > 0.17)] = pal[5]
-        band = np.abs(h - 0.285 - 0.058 * np.sin(5 * a) ** 2)
+        # Nested Art Deco scallops in ivory, pewter and lilac.
+        scallop = np.abs((h / 7 + 0.33 * np.cos(a * 8)) % 1 - 0.5)
+        color[cloth & (scallop < 0.07)] = pal[3]
+        color[cloth & (scallop < 0.23) & (scallop > 0.17)] = pal[5]
     else:
-        # Broad foil chevrons under an asymmetric sash.
-        rays = (h * 3.4 - (0.69 * a)) % 1
+        # Broad foil chevrons follow the diagonal waistline.
+        rays = (h / 13 - 0.69 * a) % 1
         for bound, index in ((1.0, 0), (0.86, 5), (0.64, 1), (0.46, 2), (0.19, 3)):
-            color[zone & (rays < bound)] = pal[index]
-        band = np.abs(h - 0.35 - (u - 0.5) * 0.28)
-    color[band < 0.038] = pal[0]
-    color[(np.abs(band - 0.035) < 0.008)] = pal[3]
-    color[(h > 0.952) & (h < 0.981)] = pal[3]
+            color[cloth & (rays < bound)] = pal[index]
+    band = np.minimum(np.abs(h - waist), np.abs(h - underband))
+    color[cloth & (band < 2.1)] = pal[0]
+    color[cloth & (np.abs(band - 1.83) < 0.25)] = pal[3]
+    color[cloth & ((band < 0.55) | (h - hem < 0.55) | (np.abs(h - neckline) < 0.5))] = pal[3]
+    color[straps & (strap > 0.095)] = pal[3]
+    # StageFinish uses R for metallic, G for roughness and B for the weight
+    # of that roughness over the material's per-section satin default.
+    finish = np.empty_like(color)
+    finish[:] = (0, 0.66, 0.92)
+    finish[cloth] = (0.06, 0.31, 0.25)
+    metal = (0.87, 0.22, 1)
+    matte = (0, 0.56, 1)
+    finish[np.all(color == pal[3], axis=-1)] = metal
     # Individually staggered, raised-looking sequin highlights over the weave.
     dx = ((u * 132 + np.floor(v * 142) * 0.5) % 1) - 0.5
     dy = (v * 142 % 1) - 0.5
     dist = np.sqrt(dx**2 + dy**2)
     shine = 0.5 + 0.5 * np.cos(np.floor(u * 132) * 19.91 + np.floor(v * 142) * 3.56)
-    color *= (0.84 + 0.18 * np.cos(12 * ribs) ** 2)[..., None]
-    paillette = np.clip((0.48 - dist) * 25, 0, 1) * (zone | (h > high))
+    color *= (0.84 + 0.18 * np.cos(12 * a) ** 2)[..., None]
+    paillette = np.clip((0.48 - dist) * 25, 0, 1) * cloth
     color *= (1 + paillette * (dx + dy) * 0.61)[..., None]
     fleck = paillette * shine**4 * np.clip((0.23 - np.hypot(dx + 0.16, dy + 0.07)) * 16, 0, 1)
     color += fleck[..., None] * pal[7] * 0.89
+    finish[(paillette > 0.5) & (shine > 0.49)] = (0.64, 0.18, 1)
+    # A diffuse waist with narrow contact shadows beneath the sewn edges.
+    bare = (h > waist) & (h < underband)
+    shade = 1.0 - 0.16 * np.exp(-band[bare] / 1.24)
+    shade -= 0.31 * np.exp(-((h[bare] - 16.7) / 0.71) ** 2 - (a[bare] / 0.055) ** 2)
+    shade -= 0.046 * np.exp(-((a[bare] - 0.48) / 0.13) ** 2)
+    color[bare] = skin * shade[:, None]
+    shoulders = (h > neckline) & ~straps
+    color[shoulders] = skin
+    finish[bare | shoulders] = matte
+    necklace = (h > 55.6) & (h < 57.6)
+    color[necklace] = pal[3]
+    finish[necklace] = metal
     # Ribbed satin gloves, fine opaque stockings and a rear seam.
     leg = (v > 0.661) & (v < 0.816)
     rows = np.abs(np.sin(TAU * (u * 26 + v * 53)) * np.sin(TAU * (u * 26 - v * 53)))
     color[leg] = pal[6] * 0.71 + (11 + 27 * rows[leg])[:, None]
     color[leg & (np.abs(u - 0.5) > 0.475)] = pal[0] * 0.38
-    color[leg & (v < 0.687)] = pal[0]
-    color[leg & (np.abs(v - 0.686) < 0.002)] = pal[3]
+    color[leg & (v < 0.692)] = pal[0]
+    ribbon = leg & (np.abs(v - 0.692) < 0.00085)
+    color[ribbon] = pal[3]
+    finish[ribbon] = metal
     arm = (v > 0.816) & (v < 0.918)
     color[arm] = (pal[4] + 9) * (0.85 + 0.4 * np.cos(5 * a[arm]) ** 4)[:, None]
-    color[arm & (v < 0.839)] = pal[6]
-    color[arm & ((np.abs(v - 0.839) < 0.002) | (np.abs(v - 0.904) < 0.002))] = pal[3]
+    color[arm & (v < 0.843)] = skin
+    finish[arm] = (0, 0.33, 0.25)
+    finish[arm & (v < 0.843)] = matte
+    cuffs = arm & ((np.abs(v - 0.843) < 0.001) | (np.abs(v - 0.904) < 0.001))
+    color[cuffs] = pal[3]
+    finish[cuffs] = metal
     for i, c in enumerate(pal):
-        color[(v > 0.918) & (u >= i / 8.0) & (u < (i + 1) / 8.0)] = c
-    return np.rint(color.clip(0, 255)).astype("u1")
+        patch = (v > 0.918) & (u >= i / 8.0) & (u < (i + 1) / 8.0)
+        color[patch] = c
+        finish[patch] = {3: metal, 6: (0, 0.66, 1), 7: (0.15, 0.11, 1)}.get(i, (0.08, 0.27, 0.36))
+    # Both PNGs load via Unreal's sRGB ImportFileAsTexture2D. Encode the
+    # authored linear finish values so that the shader reads them correctly.
+    finish = np.where(finish <= 0.0031308, 12.92 * finish, 1.055 * finish ** (1 / 2.4) - 0.055)
+    return np.rint(color.clip(0, 255)).astype("u1"), np.rint(finish * 255).astype("u1")
 
 
 def read(name):
@@ -164,6 +222,7 @@ class Sewing:
         self.w = []
         self.uv = []
         self.t = []
+        self.seams = []
 
     def add(self, p, uv, weight):
         self.v.append(p)
@@ -176,6 +235,9 @@ class Sewing:
 
     def sew(self, start, rows, count):
         # Each horizontal loop has a duplicate UV seam on its back.
+        for i in range(rows):
+            left = start + i * (count + 1)
+            self.seams.append((left, left + count))
         for i in range(rows - 1):
             for k in range(count):
                 a = start + i * (count + 1) + k
@@ -184,7 +246,9 @@ class Sewing:
         for end in (0, 1):
             offset = start + end * (rows - 1) * (count + 1)
             centroid = np.mean(self.v[offset : offset + count], axis=0)
-            mid = self.add(centroid, swatch(6), self.w[offset])
+            # Keep a cap inside its own UV strip. Crossing atlas strips
+            # would put unrelated colors on the underside during high kicks.
+            mid = self.add(centroid, self.uv[offset + count // 2], self.w[offset])
             for k in range(count):
                 self.t.append((mid, offset + k + end, offset + k + 1 - end))
 
@@ -247,11 +311,38 @@ class Sewing:
             7.6,
             6.1,
         ]
-        if self.role == "kit" and 48 < h < 55:
-            offset += 1.7 * np.sin(np.pi * (h - 48) / 7.0)
-        x = np.interp(h, z, cx) + (np.interp(h, z, rx) + offset) * np.cos(angle)
-        y = (np.interp(h, z, ry) + offset) * np.sin(angle)
+        hips, waist, bust, _ = FIT[self.role]
+        grade = np.interp(h, [-12, -3, 4, 11, 19, 26, 35, 42, 46, 51],
+                          [1, hips, hips, (hips + waist) / 2, waist, waist, bust, bust, (bust + 1) / 2, 1])
+        # Move some of the extra hip volume toward the back. Shape the upper
+        # panels forwards without inflating the back or the shoulder joints.
+        hip_fit = (hips - 1) * np.exp(-((h - 1) / 9) ** 2)
+        upper_fit = (bust - 1) * np.exp(-((h - 38) / 6.8) ** 2)
+        center = np.interp(h, z, cx) - 4.7 * hip_fit + 12 * upper_fit
+        depth = np.interp(h, z, rx) * (grade + 0.35 * upper_fit)
+        x = center + (depth + offset) * np.cos(angle)
+        # Distribute the shaping toward the side seams of the fitted top.
+        # Matching the applied trim to the same profile keeps it seated.
+        x -= 6.8 * upper_fit * np.exp(-(angle / 0.26) ** 2)
+        y = (np.interp(h, z, ry) * grade + offset) * np.sin(angle)
         return np.array([x * self.s, y * self.s, self.root + h * self.s])
+
+    def binding(self, edge):
+        """A round metallic welt follows the exact cut and torso weights."""
+        first = len(self.v)
+        for k in range(8):
+            phase = k * TAU / 8
+            for j in range(PANELS):
+                angle = (j / PANELS - 0.5) * TAU
+                h = cuts(self.role, angle)[edge] + 0.32 * np.sin(phase)
+                p = self.trunk(h, angle, 0.16 + 0.34 * np.cos(phase))
+                self.add(p, swatch(3), blend(0, 1, (h - 6) / 17))
+        for k in range(8):
+            a = first + k * PANELS
+            b = first + (k + 1) % 8 * PANELS
+            for j in range(PANELS):
+                nxt = (j + 1) % PANELS
+                self.panel(a + j, b + j, b + nxt, a + nxt)
 
     def body(self):
         for i, h in enumerate(np.linspace(-12, 59, RINGS)):
@@ -259,8 +350,10 @@ class Sewing:
                 p = self.trunk(h, (u - 0.5) * TAU)
                 self.add(p, (0.01 + 0.98 * u, 0.64 - 0.628 * i / (RINGS - 1)), blend(0, 1, (h - 6) / 17))
         self.sew(0, RINGS, PANELS)
-        # Neck binding and a center row of individually skinned clasps.
-        for h in range(17, 39, 3):
+        for edge in range(3):
+            self.binding(edge)
+        # Individual center clasps on the top, plus a matching collar.
+        for h in [31, 34, 37, 40]:
             self.dot(self.trunk(h, 0, 0.37), [0.57, 0.92, 1.12], 3, blend(0, 1, (h - 6) / 17))
         for i in range(24):
             self.dot(
@@ -333,11 +426,16 @@ class Sewing:
             for u in np.linspace(0.0, 1.0, count + 1):
                 a = (u - 0.5) * TAU
                 if arm:
-                    radius = r * (1.18 if self.role == "kit" and t < 0.22 else 1)
+                    radius = r * (1 + 0.045 * np.clip((0.86 - t) / 0.6, 0, 1))
                     p = center + self.s * radius * np.array([np.cos(a), 0.88 * np.sin(a), 0.0])
                     uv = (0.01 + 0.98 * u, 0.821 + 0.042 * (t + 0.20))
                 else:
-                    p = center + self.s * r * np.array([np.cos(a), 0.883 * np.sin(a), 0.0])
+                    # Widen the outer thigh, keeping the inseam clear.
+                    extra = (FIT[self.role][3] - 1) * np.clip((0.8 - t) / 0.48, 0, 1)
+                    outer = (1 if center[1] > 0 else -1) * extra
+                    p = center + self.s * r * np.array(
+                        [(1 + extra) * np.cos(a), 0.883 * (outer + (1 + extra) * np.sin(a)), 0.0]
+                    )
                     uv = (0.01 + 0.98 * u, 0.665 + 0.066 * (t + 0.17))
                 self.add(p, uv, weight)
         self.sew(start, len(stations), count)
@@ -350,6 +448,11 @@ class Sewing:
             bands = [(0.24, 10.25, 0.55), (0.29, 10.07, 0.4)]
         for t, r, depth in bands:
             c = station(t)
+            if not arm:
+                c[1] += np.sign(c[1]) * self.s * r * 0.883 * (FIT[self.role][3] - 1)
+                r *= FIT[self.role][3]
+            elif t < 0.5:
+                r *= 1.04
             start = len(self.v)
             for k in (-1, 1):
                 for u in np.linspace(0, 1, count + 1):
@@ -387,8 +490,8 @@ class Sewing:
                     p = self.trunk(47.4 - 2.0 * row - 5 * np.cos(a), a, 0.81)
                     self.dot(p, 0.83, 7, blend(1, 1, 0))
         if self.role == "kit":
-            weight = blend(0, 1, 0.42)
-            p = self.trunk(13.0, 0, 0.45)
+            weight = blend(0, 0, 0)
+            p = self.trunk(5.5, 0, 0.65)
             self.dot(p, [1.2, 3.3, 3.3], 3, weight)
             for i in range(8):
                 a = i * TAU / 8
@@ -508,6 +611,10 @@ class Sewing:
         faces = np.cross(c - a, b - a)
         for col in tri.T:
             np.add.at(n, col, faces)
+        # Duplicate UVs must still share a shading normal. Otherwise the
+        # moving spotlight catches a vertical crease across the bare waist.
+        for left, right in self.seams:
+            n[left] = n[right] = n[left] + n[right]
         lens = np.linalg.norm(n, axis=1)
         assert np.all(lens > 1.0e-8)
         n /= lens[:, None]
@@ -541,17 +648,18 @@ class Sewing:
 
 def generate(role):
     joints, parts = read(CAST[role])
-    texture = atlas(role)
+    texture, finish = atlas(role)
     parts[0] = Sewing(joints, role).make(parts[5], texture)
     parts[1] = Sewing(joints, role).footwear(texture)
     parts[5] = subset(parts[5], parts[5][1][:, 2] >= joints[2, 2] - 1.65)
-    return texture, pack(joints, parts)
+    return texture, finish, pack(joints, parts)
 
 
 if __name__ == "__main__":
     for role in CAST:
-        texture, rig = generate(role)
+        texture, finish, rig = generate(role)
         stem = PEOPLE / ("satin_" + role)
         Image.fromarray(texture).save(stem.with_suffix(".png"), optimize=True)
+        Image.fromarray(finish).save(stem.with_name(stem.name + "_finish.png"), optimize=True)
         stem.with_suffix(".rig").write_bytes(rig)
-        print(f"{role}: {len(rig):,} bytes, opaque RGB atlas and weighted garment")
+        print(f"{role}: {len(rig):,} bytes, opaque RGB stage bikini and weighted costume")

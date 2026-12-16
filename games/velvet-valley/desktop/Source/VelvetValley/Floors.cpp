@@ -200,6 +200,11 @@ void AValleyCity::BuildFloors(int32 Place)
             const FVector View=At(159,654,188);
             ShowCamera=GetWorld()->SpawnActor<ACameraActor>(View,(At(0,1194,161)-View).Rotation());
             if (ShowCamera) ShowCamera->GetCameraComponent()->SetFieldOfView(59.f);
+            const FVector Seat=At(8,925,218);
+            TalkCamera=GetWorld()->SpawnActor<ACameraActor>(Seat,(At(0,1194,206)-Seat).Rotation());
+            if (TalkCamera) TalkCamera->GetCameraComponent()->SetFieldOfView(45.f);
+            SoloCamera=GetWorld()->SpawnActor<ACameraActor>(View,(At(0,1194,166)-View).Rotation());
+            if (SoloCamera) SoloCamera->GetCameraComponent()->SetFieldOfView(60.f);
         }
         else if (Place==0 || Place==6)
         {

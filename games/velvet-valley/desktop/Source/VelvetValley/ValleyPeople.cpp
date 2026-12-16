@@ -65,7 +65,7 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
     UMaterialInterface* SkinMaterial = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Game/Materials/M_Skin.M_Skin"));
     UMaterialInterface* StageMaterial = bStageWardrobe ? LoadObject<UMaterialInterface>(
-        nullptr, TEXT("/Game/Materials/M_Satin.M_Satin")) : nullptr;
+        nullptr, TEXT("/Game/Materials/M_SatinStage.M_SatinStage")) : nullptr;
     // A first editor run can precede material generation. Keep the geometry visible.
     UMaterialInterface* VertexPreview = nullptr;
     const TArray<FProcMeshTangent> Tangents;
@@ -134,6 +134,9 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
                                            Section<=1 && StageMaterial ? StageMaterial : Surface;
                 UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, this);
                 Instance->SetTextureParameterValue(TEXT("BaseMap"), Map);
+                if (Section<=1 && StageMaterial)
+                    if (auto* FinishMap=LoadResidentTexture(this,Directory/(Id+TEXT("_finish.png"))))
+                        Instance->SetTextureParameterValue(TEXT("StageFinish"),FinishMap);
                 Instance->SetScalarParameterValue(TEXT("SurfaceRoughness"), bStageWardrobe && Section<=1 ?
                     (Section==0 ? .37f : .42f) : Roughness[Section]);
                 SetMaterial(Section, Instance);

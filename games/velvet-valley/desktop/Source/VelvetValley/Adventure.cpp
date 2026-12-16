@@ -34,7 +34,7 @@ Valley::Point AValleyCity::PersonLocation(int32 Index) const
     if (Index==6) return {-1530,-13140};
     if (Index>=7 && Index<14) return Valley::Lots[Index-7].Local(0,1087);
     if (Index>=Satin::FirstResident && Index<Satin::FirstResident+Satin::Count)
-        return Club.Find(Index-Satin::FirstResident).At();
+        return Club.InRoom(Index-Satin::FirstResident,Floor).At();
     return {};
 }
 
@@ -196,7 +196,7 @@ void AValleyCity::Tick(float Seconds)
                       TEXT("Out of time. You can try the job again."));
         }
     }
-    else if (!Lead->bRiding && Floor>1 && !Club.Set.Live())
+    else if (!Lead->bRiding && Floor>1 && !Club.Set.Live() && !Personal.Open())
     {
         const int32 Who=Club.Nearest(Inside,Floor,At);
         if (Who>=0) Nearby=Satin::FirstResident+Who;
@@ -211,7 +211,7 @@ void AValleyCity::Tick(float Seconds)
         }
     }
     AnimateStreet(Seconds,LastSafe);
-    if (bRadio && !Club.Set.Live()) AudioTick();
+    if (bRadio && !Club.Set.Live() && !Personal.Open()) AudioTick();
 }
 
 void AValleyCity::Show(const FString& Message)
@@ -240,7 +240,11 @@ FString AValleyCity::Hint(const AValleyDriver* Lead) const
     if (Floor>1)
     {
         if (Nearby>=Satin::FirstResident)
-            Prompt=FString::Printf(TEXT("E  Talk to %s"),Satin::Cast[Nearby-Satin::FirstResident].Name);
+        {
+            const int Who=Nearby-Satin::FirstResident;
+            Prompt=FString::Printf(TEXT("E  Talk to %s"),Satin::Cast[Who].Name);
+            if (Inside==0 && Floor==2 && Who<=Satin::Kit) Prompt+=TEXT("    /    Chat or free solo");
+        }
         if (Club.AtConsole(Inside,Floor,At)) Prompt+=TEXT("    H  Run booked set");
         if (Satin::AtLift(Inside,At))
         {
@@ -265,6 +269,7 @@ FString AValleyCity::Hint(const AValleyDriver* Lead) const
 void AValleyCity::Interact(AValleyDriver* Lead)
 {
     if (bMenu || bEdit || bJournal || bEnding || Club.Set.Live() || Lead->bRiding) return;
+    if (Personal.Open()) { ReturnFromVisit(Lead,false); return; }
     if (Speaker>=0) { FinishConversation(); return; }
     if (Progress.Active>=0)
     {
@@ -355,7 +360,7 @@ void AValleyCity::ChangeCostume(AValleyDriver* Lead)
 
 void AValleyCity::Choice(AValleyDriver* Lead,int32 Index)
 {
-    if (Club.Set.Live() || Speaker>=Satin::FirstResident) { NightChoice(Index); return; }
+    if (Club.Set.Live() || Speaker>=Satin::FirstResident) { NightChoice(Lead,Index); return; }
     if (bEdit && Index>=0 && Index<6)
     {
         int& Item=Progress.Style[Index];
@@ -395,6 +400,7 @@ void AValleyCity::Accept(AValleyDriver* Lead)
         }
         Back(Lead);
     }
+    else if (Personal.Open()) ReturnFromVisit(Lead,false);
     else if (bJournal || bEnding) bJournal=bEnding=false;
     else if (bEdit)
     {
@@ -407,7 +413,8 @@ void AValleyCity::Accept(AValleyDriver* Lead)
 
 void AValleyCity::Back(AValleyDriver* Lead)
 {
-    if (bJournal || bEnding) bJournal=bEnding=false;
+    if (Personal.Open()) ReturnFromVisit(Lead,true);
+    else if (bJournal || bEnding) bJournal=bEnding=false;
     else if (bEdit)
     {
         Progress.Style=PreviousStyle;
@@ -435,7 +442,7 @@ void AValleyCity::Restart(AValleyDriver* Lead)
 
 void AValleyCity::Radio()
 {
-    if (bMenu || Club.Set.Live()) return;
+    if (bMenu || Club.Set.Live() || Personal.Open()) return;
     bRadio=!bRadio;
     if (!bRadio)
     {

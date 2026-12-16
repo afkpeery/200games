@@ -458,7 +458,7 @@ void AValleyCity::AnimateStreet(float Seconds,FVector Viewer)
     {
         const bool Night=TrackingClub();
         const bool Visible=Night ? !Club.Set.Live() : Floor==1 && Progress.Contact()>=0;
-        Beacon->SetVisibility(Visible && Progress.Active<0,true);
+        Beacon->SetVisibility(Visible && Progress.Active<0 && !Personal.Open(),true);
         const double Z=Night && Inside>=0 ? Satin::Base(Floor) : 0.;
         Beacon->SetRelativeLocation(World(Target,Z+276.+13.*FMath::Sin(Time*2.6f)));
         Beacon->SetRelativeRotation(FRotator(0,Time*58,0));

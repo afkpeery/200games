@@ -2,6 +2,7 @@
 #include "ValleyArt.h"
 #include "Script.h"
 #include "SatinScript.h"
+#include "SoloScript.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -153,6 +154,60 @@ void AValleyHUD::DrawHUD()
         return;
     }
 
+    const auto& Visit=City->Personal;
+    if (Visit.Open())
+    {
+        const auto& Artist=Satin::Cast[Visit.Artist];
+        const auto& Interview=Satin::Interviews[Visit.Artist];
+        const auto* Title=Interview.Solos[Visit.Alternate ? 1 : 0];
+        if (Visit.Dancing())
+        {
+            Panel(26,24,356,85,Rose);
+            Label(Title,47,35,26,Cream,315);
+            Label(FString::Printf(TEXT("%s    /    %s"),Artist.Name,Satin::ActNames[Visit.Artist]),47,75,17,Rose,315);
+            Panel(W-262,24,236,51,Mint);
+            Label(FString::Printf(TEXT("%s    /    %d BPM"),Visit.Alternate ? TEXT("ENCORE") : TEXT("SOLO"),
+                  Satin::Tempo[Visit.Artist]),W-242,39,19,Mint,195);
+            const float X=Mid-288,Y=H-73;
+            Panel(X,Y,576,50,Mint);
+            Label(Visit.Wide ? TEXT("5   Front view") : TEXT("5   Aisle view"),X+22,Y+14,18,Cream,185);
+            Label(TEXT("E   Return to chat"),X+211,Y+14,18,Cream,206);
+            Label(TEXT("P   Leave"),X+460,Y+14,18,Cream,103);
+            Rect(X+4,Y+47,572*static_cast<float>(Visit.Fraction()),3,Mint);
+        }
+        else
+        {
+            const float X=Mid-515,Y=H-252;
+            Panel(X,Y,1030,229,Rose);
+            Label(Artist.Name,X+27,Y+14,28,Rose,410);
+            Label(Visit.Finished() ? TEXT("AFTER THE SHOW") : TEXT("ONE ON ONE"),X+818,Y+20,17,Quiet,187);
+            const TCHAR* Reply=Visit.Finished() ? Interview.Curtain : Interview.Greeting;
+            if (Visit.Topic>=0 && !Visit.Finished())
+            {
+                const auto& Topic=Interview.Topics[Visit.Topic];
+                Reply=Visit.FollowUp ? Topic.More : Topic.Reply;
+            }
+            Paragraph(Reply,X+27,Y+57,973);
+            for (int I=0;I<4;++I)
+            {
+                const bool Selected=I==Visit.Topic && !Visit.Finished();
+                const float Left=X+28+I*245;
+                Label(FString::Printf(TEXT("%d   %s"),I+1,Interview.Topics[I].Question),
+                    Left,Y+131,18,Selected ? Mint : Cream,227);
+                Rect(Left,Y+159,224,2,Selected ? Mint : Denim);
+            }
+            if (Visit.Finished()) Label(TEXT("5   Chat"),X+28,Y+184,18,Quiet,223);
+            else if (Visit.Topic>=0)
+                Label(Visit.FollowUp ? TEXT("5   First answer") : TEXT("5   Tell me more"),X+28,Y+184,18,Mint,223);
+            else Label(TEXT("1-4   Ask a question"),X+28,Y+184,18,Quiet,223);
+            Label(FString::Printf(TEXT("6   %s    /    %s"),Visit.Finished() || Visit.Alternate ? TEXT("Encore") :
+                  TEXT("Free solo"),Title),X+273,Y+184,18,Amber,405);
+            Label(TEXT("E   Back"),X+744,Y+184,18,Quiet,107);
+            Label(TEXT("P   Leave"),X+897,Y+184,18,Quiet,110);
+        }
+        return;
+    }
+
     if (Club.Set.Live() && !City->bMenu)
     {
         const auto& Set=Club.Set;
@@ -291,7 +346,8 @@ void AValleyHUD::DrawHUD()
         if (Active<0)
         {
             Rect(26,135,492,32,Card);
-            Label(City->TrackingClub() ? TEXT("T  Switch route      J  Contracts and requests") :
+            Label(City->Inside==0 && City->Floor==2 ? TEXT("E  Meet an artist      5  Personal chat      6  Free solo") :
+                  City->TrackingClub() ? TEXT("T  Switch route      J  Contracts and requests") :
                   TEXT("T  The Satin Room at Starlight 2F      J  Journal"),44,141,17,Rose,452);
         }
         const auto Prompt=City->Hint(Lead);
@@ -314,7 +370,7 @@ void AValleyHUD::DrawHUD()
     {
         const int Actor=City->Speaker-Satin::FirstResident;
         const auto& Person=Satin::Cast[Actor];
-        const bool Chapter=Actor==Club.Speaker();
+        const bool Chapter=Club.Meeting(Actor,City->Inside,City->Floor);
         const int Task=Club.RequestFor(Actor);
         const bool Artist=Actor<=Satin::Kit;
         const float X=Mid-510,Y=H-(Chapter ? 341.f : 268.f);
@@ -345,7 +401,14 @@ void AValleyHUD::DrawHUD()
             Label(FString::Printf(TEXT("4   %s   /   %s    +$%d"),Verb,Satin::Items[Task],Satin::Favors[Task].Pay),
                   X+(Artist ? 483 : 29),Choices,18,Amber,Artist ? 510 : 929);
         }
-        Label(TEXT("E   Leave conversation"),X+29,H-74,17,Quiet,521);
+        if (Artist && City->Floor==2)
+        {
+            Label(TEXT("5   Personal chat"),X+29,H-74,19,Cream,379);
+            Label(TEXT("6   Free solo"),X+483,H-74,19,Rose,264);
+            Label(TEXT("E   Leave"),X+855,H-74,17,Quiet,141);
+        }
+        else Label(Artist ? TEXT("E   Leave    /    Meet me on 2F for a personal chat or free solo.") :
+                   TEXT("E   Leave conversation"),X+29,H-74,17,Quiet,914);
     }
     else if (City->Speaker>=0)
     {

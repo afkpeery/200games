@@ -141,6 +141,11 @@ void AValleyDriver::ReturnHome()
     if (Controller) Controller->SetControlRotation(FRotator(-12,0,0));
 }
 
+void AValleyDriver::SetAudience(bool Watching)
+{
+    if (Body) Body->SetVisibility(!Watching && !bRiding);
+}
+
 void AValleyDriver::Preview(bool Enabled)
 {
     Boom->bUsePawnControlRotation=!Enabled;

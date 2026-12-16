@@ -43,19 +43,27 @@ void AValleyCity::UpdateStaff(float Seconds,FVector Viewer)
         const int Index=Satin::FirstResident+I;
         auto* Person=Residents[Index].Get();
         if (!Person) continue;
-        const bool Performing=Club.Set.Artist==I;
-        const auto Address=Performing ? Satin::Stage : Club.Find(I);
-        const bool InRoom=Inside==Address.Venue && Floor==Address.Floor;
+        const bool Visiting=Personal.Artist==I;
+        const bool Performing=Club.Set.Artist==I || (Visiting && Personal.Dancing());
+        const auto Address=(Performing || Visiting) ? Satin::Stage : Club.InRoom(I,Floor);
+        const bool InRoom=Inside==Address.Venue && Floor==Address.Floor && (!Personal.Open() || Visiting);
         if (InRoom!=Person->IsVisible()) Person->SetVisibility(InRoom,true);
         if (!InRoom) continue;
-        const FVector Feet=World(Address.At(),Satin::Base(Floor)+(Performing ? 67. : 8.));
+        const FVector Feet=World(Address.At(),Satin::Base(Floor)+(Performing || Visiting ? 67. : 8.));
         Person->SetRelativeLocation(Feet);
         const double Home=-90.*Valley::Lots[Address.Venue].Side;
         if (Performing)
         {
-            const float Energy=.35f+.12f*Club.Set.Score()+(bCueMatched && CueFlash>0 ? .25f : 0.f);
+            const float Energy=Visiting ? static_cast<float>(Personal.Energy()) :
+                .35f+.12f*Club.Set.Score()+(bCueMatched && CueFlash>0 ? .25f : 0.f);
+            const double ActSeconds=Visiting ? Personal.MotionTime() : Club.Set.Elapsed;
             Person->SetRelativeRotation(FRotator(0,Home,0));
-            ValleyPeople::Perform(Person,static_cast<float>(Club.Set.Elapsed),I,Energy);
+            ValleyPeople::Perform(Person,static_cast<float>(ActSeconds),I,Energy);
+        }
+        else if (Visiting)
+        {
+            Person->SetRelativeRotation(FRotator(0,Home,0));
+            ValleyPeople::Pose(Person,Time,true);
         }
         else
         {
@@ -109,7 +117,7 @@ void AValleyCity::Journal()
     bJournal=true;
 }
 
-void AValleyCity::NightChoice(int32 Button)
+void AValleyCity::NightChoice(AValleyDriver* Lead,int32 Button)
 {
     if (bMenu || bEdit || bJournal || bEnding) return;
     if (Club.Set.Live())
@@ -124,8 +132,14 @@ void AValleyCity::NightChoice(int32 Button)
     }
     const int32 Who=Speaker-Satin::FirstResident;
     if (Who<0 || Who>=Satin::Count) return;
+    if (Personal.Open() || Button==4 || Button==5)
+    {
+        PersonalChoice(Lead,Button);
+        return;
+    }
     if (Button==0 || Button==1)
     {
+        if (!Club.Meeting(Who,Inside,Floor)) return;
         const int32 Index=Club.Chapter;
         if (!Club.Choose(Who,Button)) return;
         Tracking=Satin::Track::Club;
@@ -193,6 +207,8 @@ void AValleyCity::ResetStage(AValleyDriver* Lead)
         PC->SetViewTargetWithBlend(Lead,.36f);
     for (int I=0;I<StageLights.Num();++I)
     {
+        const auto Target=World(Satin::Stage.At(),Satin::Base(2)+113.);
+        StageLights[I]->SetWorldRotation((Target-StageLights[I]->GetComponentLocation()).Rotation());
         StageLights[I]->SetIntensity(2100);
         StageLights[I]->SetLightColor(I ? Flax : Pool);
     }
@@ -202,11 +218,18 @@ void AValleyCity::ResetStage(AValleyDriver* Lead)
 
 void AValleyCity::StageTick(AValleyDriver* Lead,float Seconds)
 {
+    const bool Solo=Personal.Dancing();
     if (MirrorBall && Inside==0 && Floor==2)
-        MirrorBall->AddLocalRotation(FRotator(0,Seconds*(Club.Set.Live() ? 41. : 8.),0));
-    if (!Club.Set.Live()) return;
+        MirrorBall->AddLocalRotation(FRotator(0,Seconds*(Club.Set.Live() || Solo ? 41. : 8.),0));
+    if (Personal.Open())
+    {
+        if (Personal.Advance(Seconds)) PersonalView(Lead);
+        if (!Personal.Dancing()) return;
+        FrameSolo(Seconds);
+    }
+    if (!Solo && !Club.Set.Live()) return;
     const bool FirstShow=Club.Opening;
-    const auto Paid=Club.Advance(Seconds);
+    const auto Paid=Solo ? Satin::Receipt{} : Club.Advance(Seconds);
     if (Paid.Artist>=0)
     {
         ValleyPeople::Perform(Residents[Satin::FirstResident+Paid.Artist],0,-1,-1);
@@ -219,7 +242,9 @@ void AValleyCity::StageTick(AValleyDriver* Lead,float Seconds)
         return;
     }
 
-    const double Phase=Club.Set.Elapsed*2.*Valley::Pi*4./Club.Set.Bar();
+    const int Artist=Solo ? Personal.Artist : Club.Set.Artist;
+    const double Beats=Solo ? Personal.Elapsed/Personal.Beat() : Club.Set.Elapsed*4./Club.Set.Bar();
+    const double Phase=Beats*2.*Valley::Pi;
     const FLinearColor Wash[]={Rose,Amber,Pool};
     const float Strength=static_cast<float>(CueFlash);
     CueFlash=FMath::Max(0.,CueFlash-Seconds);
@@ -231,13 +256,14 @@ void AValleyCity::StageTick(AValleyDriver* Lead,float Seconds)
     for (int I=0;I<StageLights.Num();++I)
     {
         const bool Front=I==0;
-        const auto Tint=LastButton==1 ? (Front ? Amber : Mint) : (Front ? Wash[Club.Set.Artist] : Flax);
-        const float Peak=LastButton==1 ? 3800.f*Strength : 0.f;
+        const auto Tint=Solo && Personal.Alternate ? (Front ? Flax : Wash[Artist]) :
+            LastButton==1 ? (Front ? Amber : Mint) : (Front ? Wash[Artist] : Flax);
+        const float Peak=Solo ? static_cast<float>(900.*Personal.Energy()) : LastButton==1 ? 3800.f*Strength : 0.f;
         StageLights[I]->SetLightColor(Tint);
         StageLights[I]->SetIntensity(4300.f+Peak+520.f*std::sin(Phase+I*1.57));
         const auto Aim=World(Satin::Stage.At(),Satin::Base(2)+157.)+FVector(std::sin(Phase*.25)*122.,0,0);
         StageLights[I]->SetWorldRotation((Aim-StageLights[I]->GetComponentLocation()).Rotation());
     }
     for (auto& Hub : StageFans)
-        Hub->AddLocalRotation(FRotator((LastButton==2 ? 780. : 86.)*Seconds,0,0));
+        Hub->AddLocalRotation(FRotator((Solo ? 242. : LastButton==2 ? 780. : 86.)*Seconds,0,0));
 }

@@ -42,20 +42,22 @@ def surface(name, skin=False, stage=False):
             raise RuntimeError("Cannot wire subsurface color")
     outputs = [(product, "", unreal.MaterialProperty.MP_BASE_COLOR)]
     if stage:
-        # Bright embroidery and sequins catch the moving spots. Keep the
-        # stocking fabric dark and opaque with a softer reflection.
+        # Opaque garment and skin zones share one welded surface. Their
+        # finish is independent of skin tone and the base costume color.
         def link(src, channel, dst, pin):
             if not edit.connect_material_expressions(src, channel, dst, pin):
                 raise RuntimeError("Stage material connection failed for " + pin)
 
-        metal = edit.create_material_expression(material, unreal.MaterialExpressionMultiply, -215, 515)
-        metal.set_editor_property("const_b", .68)
-        link(texture, "G", metal, "A")
+        finish = edit.create_material_expression(
+            material, unreal.MaterialExpressionTextureSampleParameter2D, -460, 455
+        )
+        finish.set_editor_property("parameter_name", "StageFinish")
+        finish.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/DefaultTexture"))
         gloss = edit.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, 0, 340)
-        gloss.set_editor_property("const_b", .16)
         link(roughness, "", gloss, "A")
-        link(texture, "G", gloss, "Alpha")
-        outputs.extend([(metal, "", unreal.MaterialProperty.MP_METALLIC),
+        link(finish, "G", gloss, "B")
+        link(finish, "B", gloss, "Alpha")
+        outputs.extend([(finish, "R", unreal.MaterialProperty.MP_METALLIC),
                         (gloss, "", unreal.MaterialProperty.MP_ROUGHNESS)])
     else:
         outputs.extend([(texture, "A", unreal.MaterialProperty.MP_OPACITY_MASK),
@@ -72,4 +74,4 @@ def surface(name, skin=False, stage=False):
 def build():
     surface("M_Resident")
     surface("M_Skin", skin=True)
-    surface("M_Satin", stage=True)
+    surface("M_SatinStage", stage=True)

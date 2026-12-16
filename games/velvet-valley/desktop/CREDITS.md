@@ -17,7 +17,7 @@ The desktop project uses 1K PNG color, DirectX normal and roughness maps. The co
 
 The [MakeHuman Community base data](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) and [CC0 system asset pack](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) include the base mesh, morphs, rig weights, clothing, footwear, hair, eyebrows, eyes and skin maps. Contributors include Data Collection AB, Joel Palmius, Jonas Hauquier and Manuel Bastioni. The clothed figures were fitted and triangulated, then converted to MRP2 mesh streams with up to four weighted joints per vertex. Textures are encoded as PNG or JPEG. Only the CC0 data is included.
 
-The three Satin Room stage variants use the bundled founder, edie and nia joint frames and selected head and hand data. The costumes, boots and opaque RGB atlases are generated locally by `Scripts/stage_wardrobe.py`. The stages share hair and face textures with the corresponding original rigs.
+The three Satin Room stage variants use the bundled founder, edie and nia joint frames and selected head and hand data. They share hair and face textures with the corresponding original rigs. `Scripts/stage_wardrobe.py` generates the individually fitted figures, two-piece costumes, boots, opaque RGB color atlases and matching `*_finish.png` maps. The `M_SatinStage` material uses these maps to give the skin, satin, stockings and metallic trim different highlights.
 
 ## Recreating the source assets
 

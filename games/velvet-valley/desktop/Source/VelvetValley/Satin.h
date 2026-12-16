@@ -133,6 +133,16 @@ struct Campaign
         if (Who==Pearl && Chapter==6) return {0,3,-418,891};
         return Spots[Who];
     }
+    // Personal visits remain available downstairs when a story meeting
+    // takes place in the Green Room. Only that meeting advances the story.
+    Address InRoom(int Who,int Floor) const
+    {
+        return Floor==2 && Who>=Ruby && Who<=Kit ? Spots[Who] : Find(Who);
+    }
+    bool Meeting(int Who,int Venue,int Floor) const
+    {
+        return Who>=0 && Who==Speaker() && Find(Who).Venue==Venue && Find(Who).Floor==Floor;
+    }
     int Nearest(int Venue,int Floor,Valley::Point Where) const
     {
         if (Set.Live()) return -1;
@@ -140,7 +150,7 @@ struct Campaign
         double Best=360.;
         for (int I=0;I<Count;++I)
         {
-            const auto Spot=Find(I);
+            const auto Spot=InRoom(I,Floor);
             if (Spot.Venue!=Venue || Spot.Floor!=Floor) continue;
             const double Gap=Where.Distance(Spot.At());
             if (Gap<Best) { Best=Gap; PersonId=I; }

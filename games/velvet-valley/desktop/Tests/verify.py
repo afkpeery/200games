@@ -31,7 +31,7 @@ subprocess.run([sys.executable, str(ROOT/"Scripts/extract_people.py"),"--check"]
 subprocess.run([sys.executable,str(ROOT/"Tests/performers.py")],check=True)
 subprocess.run([sys.executable,str(ROOT/"Tests/wardrobe.py")],check=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for suite in ("story","satin","locomotion"):
+    for suite in ("story","satin","solo","locomotion"):
         executable=str(Path(tmp)/suite)
         subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-pedantic",str(ROOT/"Tests"/(suite+".cpp")),"-o",executable],check=True)
         subprocess.run([executable],check=True)

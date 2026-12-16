@@ -7,6 +7,7 @@
 #include "GameFramework/SaveGame.h"
 #include "Story.h"
 #include "Satin.h"
+#include "Solo.h"
 #include "Valley.generated.h"
 
 class AValleyCity;
@@ -58,6 +59,7 @@ public:
     void SetOutfit(const Valley::Story& Progress);
     void SetRiding(bool Value, FVector At);
     void Preview(bool Enabled);
+    void SetAudience(bool Watching);
     void ReturnHome();
     bool bRiding=false;
     bool bBraking=false;
@@ -128,6 +130,7 @@ public:
     Valley::Story Progress;
     Valley::Coupe Palomino;
     Satin::Campaign Club;
+    Satin::Visit Personal;
     Satin::Track Tracking=Satin::Track::Film;
     int32 Floor=1;
     bool bJournal=false;
@@ -140,7 +143,7 @@ public:
     void Lift(AValleyDriver* Lead,int32 Step);
     void Journal();
     void Track();
-    void NightChoice(int32 Button);
+    void NightChoice(AValleyDriver* Lead,int32 Button);
     bool bReady=false;
     bool bMenu=false;
     bool bEdit=false;
@@ -155,7 +158,7 @@ public:
     bool bChapter=false;
     bool bAdvice=false;
 
-    bool Locked() const { return bMenu || bEdit || bJournal || bEnding || Speaker>=0 || Club.Set.Live(); }
+    bool Locked() const { return bMenu || bEdit || bJournal || bEnding || Speaker>=0 || Club.Set.Live() || Personal.Open(); }
     void StepVehicle(AValleyDriver* Lead,float Seconds);
     void SwitchRide(AValleyDriver* Lead);
     void Interact(AValleyDriver* Lead);
@@ -198,12 +201,18 @@ private:
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> StageFans;
     UPROPERTY() TObjectPtr<USceneComponent> MirrorBall;
     UPROPERTY() TObjectPtr<ACameraActor> ShowCamera;
+    UPROPERTY() TObjectPtr<ACameraActor> SoloCamera;
+    UPROPERTY() TObjectPtr<ACameraActor> TalkCamera;
+    void PersonalChoice(AValleyDriver* Lead,int32 Button);
+    void ReturnFromVisit(AValleyDriver* Lead,bool Leave);
+    void PersonalView(AValleyDriver* Lead);
+    void FrameSolo(float Seconds=0.f);
     void BuildFloors(int32 Place);
     void StaffFloors();
     void UpdateStaff(float Seconds,FVector Viewer);
     void PlaySet(AValleyDriver* Lead);
     void StageTick(AValleyDriver* Lead,float Seconds);
-    void SetMusic(int32 Artist);
+    void SetMusic(int32 Artist,bool Alternate=false);
     void Accent(int32 Button);
     void ResetStage(AValleyDriver* Lead);
     UPROPERTY() TObjectPtr<USoundWaveProcedural> Station;

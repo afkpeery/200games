@@ -21,7 +21,7 @@ inline int Samples(int Artist)
 {
     return static_cast<int>(std::round(Rate*960./Tempo[Artist]));
 }
-inline std::int16_t TrackSample(int Artist,int Index)
+inline std::int16_t TrackSample(int Artist,int Index,bool Alternate=false)
 {
     constexpr int Music[3][4][4]={
         {{38,53,57,64},{43,53,59,62},{36,55,59,64},{33,52,56,62}},
@@ -33,7 +33,7 @@ inline std::int16_t TrackSample(int Artist,int Index)
     const int N=std::min(15,static_cast<int>(T/Beat));
     const double Local=T-Beat*N;
     const double BarT=Local+Beat*(N%4);
-    const auto& Chord=Music[Artist][N/4];
+    const auto& Chord=Music[Artist][(N/4+(Alternate ? 2 : 0))%4];
     const int Bass=Chord[0]+(Artist==1 ? (N%4)*2 : N%2 ? 12 : 0);
     double Wave=.31*Pluck(Bass,Local,5.);
     for (int I=1;I<=3;++I)
@@ -45,6 +45,16 @@ inline std::int16_t TrackSample(int Artist,int Index)
         const double U=Local-Offbeat;
         Wave+=.19*Pluck(LeadLine[Artist][N%8],U,12.);
         if (Artist==2) Wave+=.14*Pluck(Bass+12,U,9.);
+    }
+    // Second arrangement for the optional encore. Each instrument answers
+    // the lead with a different pickup while keeping the original tempo.
+    if (Alternate)
+    {
+        if (Artist==Ruby) Wave+=.115*Pluck(Chord[2]+12,Local,4.7);
+        if (Artist==Pearl && Local>Beat*.333)
+            Wave+=.165*Pluck(Chord[3],Local-Beat*.333,8.4);
+        if (Artist==Kit && Local>Beat*.75)
+            Wave+=.205*Pluck(Chord[0]+12,Local-Beat*.75,11.);
     }
     if (Artist==2 || N%2==0)
         Wave+=.21*std::sin(2.*Valley::Pi*(66.*Local+3.*(1.-std::exp(-43.*Local))))*std::exp(-19.*Local);
