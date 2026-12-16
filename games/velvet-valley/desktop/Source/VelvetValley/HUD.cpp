@@ -1,6 +1,7 @@
 #include "Valley.h"
 #include "ValleyArt.h"
 #include "Script.h"
+#include "SatinScript.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -66,6 +67,121 @@ void AValleyHUD::DrawHUD()
         }
     };
 
+    const auto& Club=City->Club;
+    const int Fate=static_cast<int>(Club.Fate);
+    const auto& End=Satin::Endings[Fate];
+    const bool Requests=City->Tracking==Satin::Track::Request && Club.Request>=0;
+    const bool Booked=City->Tracking==Satin::Track::Booked && Club.Booking>=0;
+    const auto Destination=[&](int Who)
+    {
+        const auto Location=Club.Find(Who);
+        return FString::Printf(TEXT("%s   /   %s   %dF"),Satin::Cast[Who].Name,
+               Valley::Venues[Location.Venue].Sign,Location.Floor);
+    };
+    if (City->bEnding)
+    {
+        const float X=Mid-439,Y=H*.5f-206;
+        Rect(0,0,W,H,Veil);
+        Panel(X,Y,878,412,Rose);
+        Label(TEXT("THE SATIN ROOM    /    THE VOTE"),X+37,Y+32,20,Rose,798);
+        Label(End.Title,X+37,Y+77,40,Cream,799);
+        Paragraph(End.Text,X+37,Y+147,799);
+        Label(FString::Printf(TEXT("Reputation %d     /     Trust    Ruby %d   Pearl %d   Kit %d"),
+            Club.Reputation(),Club.Trust(0),Club.Trust(1),Club.Trust(2)),X+37,Y+253,19,Quiet,787);
+        Label(FString::Printf(TEXT("Final fee  $%d     /     Settlement  $%d"),
+            Club.Deal(7).Pay,Satin::Dividends[Fate]),X+37,Y+293,22,Mint,788);
+        Label(TEXT("Enter   Continue exploring"),X+37,Y+354,20,Amber,787);
+        return;
+    }
+
+    if (City->bJournal)
+    {
+        Rect(0,0,W,H,Veil);
+        const float X=Mid-550,Y=H*.5f-316;
+        Panel(X,Y,1100,632,Rose);
+        Label(TEXT("THE SATIN ROOM    /    1977"),X+31,Y+25,29,Cream,715);
+        Label(FString::Printf(TEXT("REPUTATION   %d / 100       +$%d"),Club.Reputation(),Club.Earnings()),X+723,Y+32,19,Mint,349);
+        Line(X+32,Y+77,X+1066,Y+77,Denim,2);
+        Label(TEXT("CONTRACTS"),X+33,Y+96,18,Amber,205);
+        Label(TEXT("TRUST"),X+352,Y+96,18,Quiet,103);
+        Label(TEXT("SHOWS"),X+486,Y+96,18,Quiet,103);
+        Label(TEXT("PAID TO ARTIST"),X+618,Y+96,18,Quiet,179);
+        Label(TEXT("GUARANTEE"),X+874,Y+96,18,Quiet,178);
+        for (int A=0;A<3;++A)
+        {
+            const float Row=Y+133+A*32;
+            Label(FString::Printf(TEXT("%s    /    %s"),Satin::Cast[A].Name,Satin::ActNames[A]),X+33,Row,19,Cream,296);
+            Label(FString::FromInt(Club.Trust(A)),X+352,Row,19,Mint,85);
+            Label(FString::FromInt(Club.Shows[A]),X+486,Row,19,Cream,99);
+            Label(FString::Printf(TEXT("$%d"),Club.Paid(A)),X+618,Row,19,Cream,181);
+            Label(FString::Printf(TEXT("$%d"),Satin::Rates[A]),X+874,Row,19,Cream,135);
+        }
+        Line(X+32,Y+240,X+1066,Y+240,Denim,2);
+        Label(FString::Printf(TEXT("FILM RIGHTS    /    %d OF 5 RECORDS"),Club.Proof()),X+33,Y+259,18,Amber,489);
+        for (int I=0;I<8;++I)
+        {
+            const bool Signed=I<Club.Signed();
+            const auto& Scene=Satin::Scenes[I];
+            const TCHAR* Detail=Signed ? ((Club.Decisions&(1<<I)) ? Scene.ResultB : Scene.ResultA) :
+                                 I==Club.Chapter ? Scene.Title : TEXT("Pending");
+            Label(FString::Printf(TEXT("%02d     %s"),I+1,Detail),X+34,Y+293+I*30,18,
+                  Signed ? Cream : I==Club.Chapter ? Rose : Quiet,497);
+        }
+        const float Right=X+571;
+        Label(TEXT("NEXT CALL"),Right,Y+259,18,Amber,465);
+        if (Club.Speaker()>=0) Label(Destination(Club.Speaker()),Right,Y+293,19,Cream,490);
+        else if (Club.Opening) Label(TEXT("Complete a shift in the Satin Room."),Right,Y+293,19,Cream,487);
+        else Label(End.Title,Right,Y+293,20,Mint,487);
+        Label(Club.Booking>=0 ? FString::Printf(TEXT("Booked    /    %s    H at the 2F console"),Satin::Cast[Club.Booking].Name) :
+            FString(TEXT("E  Speak to an artist, then 3 to book.")),Right,Y+329,18,Quiet,487);
+        Label(FString::Printf(TEXT("REQUESTS    /    %d OF 5"),Club.CompletedCount()),Right,Y+383,18,Amber,483);
+        if (Club.Request>=0)
+        {
+            Label(FString::Printf(TEXT("%s %s"),Club.Carrying ? TEXT("Return") : TEXT("Collect"),Satin::Items[Club.Request]),Right,Y+418,19,Cream,477);
+            Label(Destination(Club.RequestTarget()),Right,Y+450,19,Quiet,482);
+        }
+        else
+        {
+            Label(TEXT("Ask Ruby, Pearl, Kit, Ivy or Dot."),Right,Y+418,19,Cream,480);
+            Label(TEXT("Use 4 to accept, collect and deliver."),Right,Y+450,19,Quiet,480);
+        }
+        const TCHAR* Route=Requests ? TEXT("Request") : Booked ? TEXT("Booking") :
+                           City->TrackingClub() ? TEXT("Satin Room") : TEXT("Film crew");
+        Label(FString::Printf(TEXT("T  Switch route    /    %s"),Route),Right,Y+510,19,Mint,490);
+        Line(X+32,Y+557,X+1066,Y+557,Denim,2);
+        Label(TEXT("Use Q and Z on the blue lift mat to change floors.     J  Close journal"),X+32,Y+585,19,Cream,1025);
+        return;
+    }
+
+    if (Club.Set.Live() && !City->bMenu)
+    {
+        const auto& Set=Club.Set;
+        const int Current=Set.Beat();
+        const auto& Artist=Satin::Cast[Set.Artist];
+        Panel(26,24,436,92,Rose);
+        Label(Artist.Name,47,37,26,Cream,391);
+        Label(Artist.Job,47,78,16,Quiet,394);
+        Panel(W-291,24,265,92,Mint);
+        Label(FString::Printf(TEXT("%d / 3   CUES"),Set.Score()),W-269,38,22,Mint,217);
+        Label(FString::Printf(TEXT("%d BPM   /   P  Pause"),Satin::Tempo[Set.Artist]),W-269,78,17,Cream,220);
+        const float X=Mid-333,Y=H-140;
+        Panel(X,Y,666,115,Rose);
+        Label(Current<0 ? TEXT("Count-in    /    Press the lit key once per cue") :
+            (Set.Played&(1<<Current)) ? (City->bCueMatched ? TEXT("On cue") : TEXT("Missed cue")) :
+            TEXT("Press the highlighted number"),X+23,Y+14,19,Cream,616);
+        for (int I=0;I<3;++I)
+        {
+            const float Left=X+24+I*209;
+            const FLinearColor Lit=(Set.Hits&(1<<I)) ? Mint : (Set.Played&(1<<I)) || Current>I ? Rose :
+                                    Current==I ? Amber : Denim;
+            Rect(Left,Y+47,195,42,Lit);
+            Label(Satin::ButtonNames[Set.Want(I)],Left+25,Y+57,20,I>Current ? Cream : Ink,149);
+        }
+        const float Remaining=static_cast<float>(FMath::Clamp(Current+2.-Set.Elapsed/Set.Bar(),0.,1.));
+        Rect(X+24,Y+97,613*Remaining,5,Current<0 ? Quiet : Mint);
+        return;
+    }
+
     Panel(26,26,492,104,Amber);
     if (Active>=0)
     {
@@ -74,6 +190,35 @@ void AValleyHUD::DrawHUD()
         Label(Story.Cases!=7 ? FString(TEXT("Collect each gold case with E.")) :
               FString::Printf(TEXT("Get 100 m from the door.    %d m to go"),FMath::Max(0,100-Meters)),46,97,18,Quiet,444);
         Rect(30,126,488.f*static_cast<float>(Story.Remaining/90.),4,Rose);
+    }
+    else if (City->TrackingClub())
+    {
+        const auto Goal=City->Focus();
+        const int Floor=Goal.Floor;
+        FString Title, Next;
+        if (Requests)
+        {
+            Title=FString::Printf(TEXT("%s %s"),Club.Carrying ? TEXT("Return") : TEXT("Collect"),Satin::Items[Club.Request]);
+            Next=Destination(Club.RequestTarget());
+        }
+        else if (Booked || Club.Opening || Club.Chapter==8)
+        {
+            Title=Club.Chapter==8 && !Booked ? FString(End.Title) : FString(TEXT("The stage is yours"));
+            Next=Club.Booking>=0 ? FString::Printf(TEXT("H at the 2F cue desk    /    %s"),Satin::Cast[Club.Booking].Name)
+                 : FString(TEXT("E  Artist    3  Book a shift at Starlight 2F"));
+        }
+        else
+        {
+            Title=Satin::Scenes[Club.Chapter].Title;
+            Next=Destination(Club.Speaker());
+        }
+        if (City->Inside==Goal.Venue && City->Floor!=Floor)
+            Next=FString::Printf(TEXT("%s at lift    /    %s    %dF"),City->Floor<Floor ? TEXT("Q") : TEXT("Z"),
+                Satin::Room(Goal.Venue,Floor),Floor);
+        Label(FString::Printf(TEXT("SATIN ROOM    %02d / 08     REP  %d     %d m"),
+              FMath::Min(Club.Chapter+1,8),Club.Reputation(),Meters),46,38,17,Rose,444);
+        Label(Title,46,60,27,Cream,444);
+        Label(Next,46,97,18,Quiet,444);
     }
     else if (Mission)
     {
@@ -90,8 +235,10 @@ void AValleyHUD::DrawHUD()
     }
     Panel(W-284,26,258,104,Mint);
     Label(Valley::Drivers[Story.Style[5]],W-264,37,18,Quiet,214);
-    Label(FString::Printf(TEXT("$%d"),Story.Cash),W-264,59,31,Mint,214);
-    Label(Lead->bRiding ? FString::Printf(TEXT("PALOMINO   /   %d MPH"),FMath::RoundToInt(static_cast<float>(std::abs(City->Palomino.Speed)*.0223694))) :
+    Label(FString::Printf(TEXT("$%d"),Story.Cash+Club.Earnings()),W-264,59,31,Mint,214);
+    if (City->Floor>1)
+        Label(FString::Printf(TEXT("%dF    /    %s"),City->Floor,Satin::Room(City->Inside,City->Floor)),W-264,96,17,Cream,214);
+    else Label(Lead->bRiding ? FString::Printf(TEXT("PALOMINO   /   %d MPH"),FMath::RoundToInt(static_cast<float>(std::abs(City->Palomino.Speed)*.0223694))) :
           FString(City->Inside>=0 ? Valley::Venues[City->Inside].Sign : TEXT("LOS ANGELES    /    1977")),W-264,96,17,Cream,214);
 
     // Fixed north-up street grid. The arrow tracks the player's camera.
@@ -113,7 +260,7 @@ void AValleyHUD::DrawHUD()
             const bool HasJob=Valley::Fees[I] && !(Story.Jobs&(1<<I));
             Rect(P.X-3,P.Y-3,6,6,HasJob ? Amber : Quiet);
         }
-        if (Active>=0 || Mission)
+        if (Active>=0 || Mission || City->TrackingClub())
         {
             const auto P=Position(Target);
             Line(CX+(At.Y*Unit),CY-(At.X*Unit),P.X,P.Y,Amber,1.5f);
@@ -141,6 +288,12 @@ void AValleyHUD::DrawHUD()
         Label(TEXT("JOB"),CX-35,CY+99,15,Amber,40);
         Label(TEXT("TARGET"),CX+13,CY+99,15,Rose,70);
 
+        if (Active<0)
+        {
+            Rect(26,135,492,32,Card);
+            Label(City->TrackingClub() ? TEXT("T  Switch route      J  Contracts and requests") :
+                  TEXT("T  The Satin Room at Starlight 2F      J  Journal"),44,141,17,Rose,452);
+        }
         const auto Prompt=City->Hint(Lead);
         if (!Prompt.IsEmpty())
         {
@@ -156,6 +309,43 @@ void AValleyHUD::DrawHUD()
         Label(Lead->bRiding ? TEXT("W S  Accelerate or reverse     A D  Steer     Mouse  Look     Space  Brake     P  Pause") :
               TEXT("WASD  Move     Mouse  Look     Shift  Run     Space  Jump     Ctrl  Crouch     C  Style     P  Pause"),259,H-39,17,Cream,W-484);
         Label(City->bRadio ? TEXT("M   97.7 FM   /   ON") : TEXT("M   97.7 FM   /   OFF"),W-209,H-39,17,City->bRadio ? Mint : Quiet,164);
+    }
+    else if (City->Speaker>=Satin::FirstResident)
+    {
+        const int Actor=City->Speaker-Satin::FirstResident;
+        const auto& Person=Satin::Cast[Actor];
+        const bool Chapter=Actor==Club.Speaker();
+        const int Task=Club.RequestFor(Actor);
+        const bool Artist=Actor<=Satin::Kit;
+        const float X=Mid-510,Y=H-(Chapter ? 341.f : 268.f);
+        Panel(X,Y,1020,H-Y-24,Rose);
+        Label(Person.Name,X+28,Y+17,28,Rose,410);
+        Label(Person.Job,X+333,Y+24,18,Quiet,656);
+        if (Chapter)
+        {
+            const auto& Scene=Satin::Scenes[Club.Chapter];
+            Paragraph(Scene.Line,X+29,Y+64,954);
+            Label(FString::Printf(TEXT("1     %s    +$%d"),Scene.First,Satin::UnionTerms[Club.Chapter].Pay),
+                X+29,Y+155,20,Mint,949);
+            Label(FString::Printf(TEXT("2     %s    +$%d"),Scene.Second,Satin::HouseTerms[Club.Chapter].Pay),
+                X+29,Y+186,20,Amber,949);
+        }
+        else
+        {
+            const auto* Reply=Artist && Club.Trust(Actor)>=65 ? Satin::Trusted[Actor] :
+                              Artist && Club.Trust(Actor)<25 ? Satin::Guarded[Actor] : Person.Terms;
+            Paragraph(Reply,X+29,Y+65,952);
+        }
+        const float Choices=H-118;
+        if (Artist)
+            Label(FString::Printf(TEXT("3   Book   /   Guarantee $%d    Trust %d"),Satin::Rates[Actor],Club.Trust(Actor)),X+29,Choices,18,Mint,425);
+        if (Task>=0)
+        {
+            const auto* Verb=Club.Request<0 ? TEXT("Request") : Club.Carrying ? TEXT("Return") : TEXT("Collect");
+            Label(FString::Printf(TEXT("4   %s   /   %s    +$%d"),Verb,Satin::Items[Task],Satin::Favors[Task].Pay),
+                  X+(Artist ? 483 : 29),Choices,18,Amber,Artist ? 510 : 929);
+        }
+        Label(TEXT("E   Leave conversation"),X+29,H-74,17,Quiet,521);
     }
     else if (City->Speaker>=0)
     {
@@ -200,14 +390,14 @@ void AValleyHUD::DrawHUD()
         Label(City->bConfirmReset ? TEXT("Start over?") : TEXT("Intermission"),X+34,Y+75,40,Cream,548);
         if (City->bConfirmReset)
         {
-            Paragraph(TEXT("Starting over replaces your saved story, cash, jobs and wardrobe."),X+34,Y+143,550);
+            Paragraph(TEXT("Starting over replaces both stories, contracts, requests, cash, jobs and wardrobe."),X+34,Y+143,550);
             Label(TEXT("Enter  Restart       P  Cancel"),X+34,Y+293,21,Rose,550);
         }
         else
         {
             Label(TEXT("E  Talk or collect     F  Enter or exit the coupe"),X+34,Y+143,19,Quiet,548);
             Label(TEXT("B  Use a doorway     H  Take a job inside"),X+34,Y+178,19,Quiet,548);
-            Label(TEXT("C  Wardrobe     M  Radio     2  Ask for advice"),X+34,Y+213,19,Quiet,548);
+            Label(TEXT("Q Z  Lift     T  Switch route     J  Journal     M  Radio"),X+34,Y+213,19,Quiet,548);
             Label(TEXT("P  Resume       R  New story"),X+34,Y+293,21,Mint,548);
         }
     }

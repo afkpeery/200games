@@ -259,7 +259,7 @@ void AValleyCity::BuildGrid()
         Primitive(Sphere,Hill,{55200,42000,Random.FRandRange(11800,26700)},FRotator(6,Yaw,0),Sage,TEXT("Flat"),false);
     }
     Neon({44700,0,6200},180,TEXT("V A L L E Y"),1540,Flax);
-    for (int I=0;I<7;++I) BuildVenue(I);
+    for (int I=0;I<7;++I) { BuildVenue(I); BuildFloors(I); }
     for (const auto& Entry : Parts)
     {
         Entry.Value->AddInstances(Layout.FindChecked(Entry.Key),false,false,false);
@@ -362,8 +362,7 @@ void AValleyCity::BuildVenue(int32 Place)
     }
     else if (Place==2)
     {
-        Block(0,784,760,{2190,1576,395},Stucco,TEXT("Plaster"),true);
-        Block(0,784,983,{2340,1720,51},Pool);
+        // The balcony sits outside Suite 12. Its playable shell is built upstairs.
         for (int Door=-2;Door<=2;++Door)
         {
             Block(Door*421,-11,721,{190,24,280},Denim);
@@ -457,8 +456,11 @@ void AValleyCity::AnimateStreet(float Seconds,FVector Viewer)
     const auto Target=Destination();
     if (Beacon)
     {
-        Beacon->SetVisibility(Progress.Contact()>=0 && Progress.Active<0,true);
-        Beacon->SetRelativeLocation(World(Target,276.+13.*FMath::Sin(Time*2.6f)));
+        const bool Night=TrackingClub();
+        const bool Visible=Night ? !Club.Set.Live() : Floor==1 && Progress.Contact()>=0;
+        Beacon->SetVisibility(Visible && Progress.Active<0,true);
+        const double Z=Night && Inside>=0 ? Satin::Base(Floor) : 0.;
+        Beacon->SetRelativeLocation(World(Target,Z+276.+13.*FMath::Sin(Time*2.6f)));
         Beacon->SetRelativeRotation(FRotator(0,Time*58,0));
     }
     for (int I=0;I<Cases.Num();++I)

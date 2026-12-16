@@ -1,4 +1,5 @@
 #include "ValleyPeople.h"
+#include "Satin.h"
 
 #include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
@@ -8,6 +9,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
+#include <cmath>
 
 namespace
 {
@@ -77,6 +79,7 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
             return false;
         }
 
+        if (Section == 0) bSkirt = MapName == TEXT("female_elegantsuit01.jpg");
         FValleyBodyPart& Part = Parts[Section];
         Part.RestPositions.SetNumUninitialized(Count);
         Part.RestNormals.SetNumUninitialized(Count);
@@ -147,6 +150,13 @@ void UValleyResidentMesh::Dye(int32 Section, FLinearColor Tone)
 
 void UValleyResidentMesh::Animate(float Seconds, bool bTalking, float Speed, bool bCrouched, bool bAirborne)
 {
+    if (ShowArtist != INDEX_NONE)
+    {
+        if (ShowArtist == Satin::Ruby && bFansBuilt)
+            for (int32 I=0; I<3; ++I) SetMeshSectionVisible(PartCount+I, false);
+        ShowArtist = INDEX_NONE;
+        LastUpdate = Seconds - 1.f;
+    }
     const bool bWalking=Speed>3.f && !bAirborne;
     const float Elapsed = Seconds - LastUpdate;
     if (Elapsed >= 0.f && Elapsed < (bTalking || bWalking || bAirborne ? .024f : .09f)) return;
@@ -212,12 +222,20 @@ void UValleyResidentMesh::Animate(float Seconds, bool bTalking, float Speed, boo
         Joint(Hip+2, Goal, FQuat::Identity);
     }
 
+    SkinPose(Bones);
+}
+
+void UValleyResidentMesh::SkinPose(const FTransform* Bones)
+{
     const TArray<FVector2D> SameUV;
     const TArray<FColor> SameColors;
     const TArray<FProcMeshTangent> SameTangents;
     for (int32 S = 0; S < Parts.Num(); ++S)
     {
         FValleyBodyPart& Part = Parts[S];
+        const bool bGrip = (ShowArtist == Satin::Ruby || ShowArtist == Satin::Kit) && S == 5;
+        const auto& Positions = bGrip ? GripPositions : Part.RestPositions;
+        const auto& Normals = bGrip ? GripNormals : Part.RestNormals;
         for (int32 I = 0; I < Part.RestPositions.Num(); ++I)
         {
             const FValleyInfluence& Skin = Part.Skin[I];
@@ -227,8 +245,22 @@ void UValleyResidentMesh::Animate(float Seconds, bool bTalking, float Speed, boo
                 if (!Skin.Weights[K]) continue;
                 const double Weight = Skin.Weights[K] / 255.;
                 const FTransform& Bone = Bones[Skin.Joints[K]];
-                Position += Bone.TransformPosition(Part.RestPositions[I]) * Weight;
-                Normal += Bone.TransformVectorNoScale(Part.RestNormals[I]) * Weight;
+                Position += Bone.TransformPosition(Positions[I]) * Weight;
+                Normal += Bone.TransformVectorNoScale(Normals[I]) * Weight;
+            }
+            // The formal skirt spans both legs. Let the hem drape across
+            // the thighs during kicks instead of following one knee at a time.
+            if (S == 0 && ShowArtist != INDEX_NONE && bSkirt && Positions[I].Z<Pivots[6].Z-1.)
+            {
+                const FVector& V = Positions[I];
+                const double Fit = FMath::Clamp((Pivots[6].Z-1.-V.Z)/10.,0.,1.);
+                const double Side = FMath::Clamp(.5+V.Y/13.,0.,1.);
+                const FVector Cloth = V+FVector((V.X-2.)*.39, V.Y*.17, -5.);
+                const FVector Hem = Bones[6].TransformPosition(Cloth)*(1.-Side) + Bones[12].TransformPosition(Cloth)*Side;
+                Position += (Hem-Position)*Fit;
+                const FVector Draped = Bones[6].TransformVectorNoScale(Normals[I])*(1.-Side)
+                                     + Bones[12].TransformVectorNoScale(Normals[I])*Side;
+                Normal += (Draped-Normal)*Fit;
             }
             Part.Positions[I] = Position;
             Part.Normals[I] = Normal.GetSafeNormal();
@@ -261,4 +293,328 @@ USceneComponent* ValleyPeople::Spawn(AActor* Owner, const FString& Id, FVector F
 void ValleyPeople::Pose(USceneComponent* Person, float Seconds, bool Talking, bool bWalking)
 {
     if (auto* Resident = Cast<UValleyResidentMesh>(Person)) Resident->Animate(Seconds, Talking, bWalking ? 115.f : 0.f);
+}
+
+// Phase and target generation is independent of the renderer. Distances are in
+// centimeters, joint rotations in degrees. Only the unweighted foot moves.
+namespace ValleyDance
+{
+    constexpr double Pi = 3.141592653589793;
+    using Satin::Tempo;
+
+    struct Limb
+    {
+        double Step, Out, Lift, Toe, Turn;
+        double Forward, Lateral, High, Reach, Wrist;
+        double FanTilt = 0., Spread = 0., FanYaw = 0.;
+    };
+
+    struct Pose
+    {
+        double Shift, Drop, Twist, Tilt, Lean, Look, Nod;
+        Limb Sides[2];
+    };
+
+    Pose Sample(double Seconds, int Artist, double Energy)
+    {
+        const double T = Seconds * Tempo[Artist] * Pi / 60.;
+        const double Power = .64 + .36 * Energy;
+        const double Pulse = .5 - .5 * std::cos(2. * T);
+        const double Phrase = std::sin(.25 * T);
+        const double Time = Artist == Satin::Ruby ? .5 * T : T;
+        const double Weight = std::sin(Time);
+        Pose P{};
+        // Counterbalance the free foot. The supporting knee absorbs each beat.
+        P.Shift = -Weight * Power * (Artist == Satin::Ruby ? 7. : 6.);
+        P.Drop = 2.4 + (1.-Pulse) * Power * (Artist == Satin::Pearl ? 3.6 : 2.6);
+        P.Twist = Power * (Artist == Satin::Kit ? -15. * Weight : 12. * std::cos(Time));
+        P.Tilt = Power * (Artist == Satin::Ruby ? 4. * Phrase : 5. * Weight);
+        P.Lean = Artist == Satin::Pearl ? -5. + 4. * std::cos(2.*T) : -2. * Pulse;
+        P.Look = (Artist == Satin::Pearl ? -11. : 16.) * Phrase;
+        P.Nod = (Artist == Satin::Ruby ? 3. * std::sin(T) : 4. * std::cos(2.*T)) * Power;
+        for (int I=0; I<2; ++I)
+        {
+            const double S = I ? 1. : -1.;
+            const double Free = S*Weight > 0 ? Weight*Weight : 0.;
+            const double Step = Free * Power;
+            Limb& L = P.Sides[I];
+            if (Artist == Satin::Ruby)
+            {
+                // Ruby opens a pair of fans in an eight-count sweep. Opposed
+                // arcs meet overhead, then separate into a low side flourish.
+                const double Sweep = .5 + .5 * std::sin(.25*T + S*.95);
+                const double Ripple = std::cos(T + S*.78);
+                L.Step = 13. * Step * Phrase;
+                L.Out = S * 8. * Step;
+                L.Lift = 7. * Step;
+                L.Toe = -10. * Step;
+                L.Turn = S * 21. * Step;
+                L.Forward = .54 + .2*Ripple;
+                L.Lateral = S * (.72 + .15*std::sin(T));
+                L.High = (-.83 + 2.25*Sweep + .1*Ripple)*Power;
+                L.Reach = .79 + .16 * Sweep;
+                L.Wrist = S * 10. * Ripple;
+                L.FanTilt = S * (94. - 78.*Sweep + 9.*Ripple);
+                L.Spread = 18. + (46.+10.*Energy)*(.5+.5*std::cos(T*.5+S*.82));
+                L.FanYaw = S * (11. * std::sin(2.*T) + 15.*Phrase);
+            }
+            else if (Artist == Satin::Pearl)
+            {
+                // Pearl's four-count Charleston alternates a forward kick and
+                // a bent-knee back step, with the opposite arm driving forward.
+                const double Kick = std::cos(.5*T-(I ? .25 : .75)*Pi);
+                L.Step = Step * (6.+25.*Kick);
+                L.Out = S * 4. * Step;
+                L.Lift = Step * (8.+5.*Kick*Kick);
+                L.Toe = Step * (23.*Kick - 4.);
+                L.Turn = S * 18.*Step;
+                L.Forward = .65 - .7*S*Weight;
+                L.Lateral = S * (.55 + .12*std::cos(T));
+                L.High = -.65 + .30*std::sin(2.*T) + .24*Phrase;
+                L.Reach = .65 + .26*(1.-S*Weight)*.5;
+                L.Wrist = 15.*std::cos(2.*T+S*.65);
+            }
+            else
+            {
+                // Kit alternates diagonal points and low returns, changing the
+                // lead arm every two beats. The free heel turns on the pickup.
+                const double Lead = .5 + .5*std::tanh(2.55*S*std::sin(.5*T));
+                const double Point = std::tanh(1.53*std::sin(T+.48));
+                L.Step = Step * (4.+12.*std::cos(T*.5));
+                L.Out = S * 18.*Step;
+                L.Lift = Step * (8.+4.*Pulse);
+                L.Toe = 12.*Step*Point;
+                L.Turn = S * 30.*Step;
+                L.Forward = .61 + .26*Lead;
+                L.Lateral = S * (.12 + .76*Lead);
+                L.High = -.81 + Lead * (.98 + 1.36*Point*Power);
+                L.Reach = .52 + .47*Lead;
+                L.Wrist = S * 6. * Point;
+            }
+        }
+        return P;
+    }
+}
+
+void UValleyResidentMesh::PrepareHands()
+{
+    // The lightweight skeleton ends at the wrist. Pre-bend the fingers in
+    // wrist space once per act, leaving the shared skin and clothing untouched.
+    GripPositions = Parts[5].RestPositions;
+    GripNormals = Parts[5].RestNormals;
+    for (int32 I=0; I<GripPositions.Num(); ++I)
+    {
+        const auto& Weights = Parts[5].Skin[I];
+        for (int32 K=0; K<4; ++K)
+        {
+            const int32 Hand = Weights.Joints[K];
+            if ((Hand != 5 && Hand != 11) || Weights.Weights[K]<220) continue;
+            const double In = Hand==5 ? 1. : -1.;
+            const double Scale = (Pivots[Hand]-Pivots[Hand-1]).Size()/22.;
+            const FVector V = (GripPositions[I]-Pivots[Hand])/Scale;
+            const double Depth = -V.Z-9.;
+            if (Depth <= 0.) break;
+            // Plane through the web of the index finger in local hand space.
+            if (ShowArtist == Satin::Kit && V.X+.48*V.Y*In+.39*(V.Z+12.) > 6.) break;
+            const double Radius = ShowArtist == Satin::Ruby ? 3.9 : 3.05;
+            const double Bend = Depth/Radius;
+            GripPositions[I] += FVector(0., In*Radius*(1.-FMath::Cos(Bend)), Depth-Radius*FMath::Sin(Bend))*Scale;
+            GripNormals[I] = FQuat(FVector::ForwardVector,In*Bend).RotateVector(GripNormals[I]);
+            break;
+        }
+    }
+}
+
+void FValleyFanSurface::Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D)
+{
+    const int32 First = Positions.Num();
+    const FVector Normal = FVector::CrossProduct(C-A, B-A).GetSafeNormal();
+    Positions.Add(A);
+    Positions.Add(B);
+    Positions.Add(C);
+    Positions.Add(D);
+    for (int32 I=0; I<4; ++I) Normals.Add(Normal);
+    for (int32 Corner : {0,1,2,0,2,3}) Indices.Add(First+Corner);
+}
+
+void UValleyResidentMesh::BuildFan(const FVector& Grip, double Roll, double Spread, double Yaw)
+{
+    // Each leaf has a real fold. Its depth, opening angle and world-space
+    // specular highlight change as Ruby opens the fan around its brass pin.
+    const FQuat Facing(FVector::UpVector, FMath::DegreesToRadians(Yaw));
+    const FVector Across = Facing.RotateVector(FVector::RightVector);
+    const FVector Out = Facing.RotateVector(FVector::ForwardVector);
+    auto At = [&](double Degrees, double Radius, double Depth)
+    {
+        const double Angle = FMath::DegreesToRadians(Roll+Degrees);
+        return Grip + (Across*FMath::Sin(Angle)+FVector::UpVector*FMath::Cos(Angle))*Radius + Out*Depth;
+    };
+    constexpr int32 Folds = 12;
+    const double Width = Spread/Folds;
+    const double Depth = 2.15 - Spread*.012;
+    for (int32 I=0; I<2*Folds; ++I)
+    {
+        const double A = Width*(I-Folds);
+        const double B = A+Width;
+        const double RA = I%2 ? 40. : 42.;
+        const double RB = I%2 ? 42. : 40.;
+        const double DA = I%2 ? -Depth : Depth;
+        const double DB = -DA;
+        Fans[I%2].Quad(At(A,9.,DA*.22),At(A,RA,DA),At(B,RB,DB),At(B,9.,DB*.22));
+        // Follow each pleat on both decorative bands to keep the trim attached.
+        for (double Fraction : {.66,.95})
+        {
+            const double Band = Fraction==.66 ? .016 : .051;
+            auto Edge = [&](double Angle, double Radius, double Offset, double Alpha)
+            {
+                return At(Angle,Radius*Alpha,.12+Offset*Alpha);
+            };
+            Fans[2].Quad(Edge(A,RA,DA,Fraction),Edge(A,RA,DA,Fraction+Band),
+                         Edge(B,RB,DB,Fraction+Band),Edge(B,RB,DB,Fraction));
+        }
+    }
+    for (int32 I=-Folds; I<=Folds; I+=2)
+    {
+        const double A = I*Width;
+        const double Radius = FMath::Abs(I)==Folds ? 42.5 : 16.;
+        const double Tip = .17+Depth*Radius/42.;
+        Fans[2].Quad(At(A-2.,.9,.18),At(A-.52,Radius,Tip),At(A+.52,Radius,Tip),At(A+2.,.9,.18));
+    }
+    Fans[2].Quad(At(-11.,-8.,.06),At(11.,3.,.06),At(-11.,3.,.06),At(11.,-8.,.06));
+    for (int32 I=0; I<12; ++I)
+    {
+        const double A = I*30.;
+        Fans[2].Quad(At(A,.35,.67),At(A,2.1,.45),At(A+30.,2.1,.45),At(A+30.,.35,.67));
+    }
+}
+
+void UValleyResidentMesh::UpdateFans()
+{
+    const TArray<FVector2D> UV;
+    const TArray<FProcMeshTangent> Tangents;
+    const TArray<FColor> Colors;
+    UMaterialInterface* Surface = nullptr;
+    if (!bFansBuilt)
+    {
+        Surface = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Enamel.M_Enamel"));
+        if (!Surface)
+            Surface = LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    }
+    for (int32 I=0; I<3; ++I)
+    {
+        FValleyFanSurface& Mesh = Fans[I];
+        const int32 Section = PartCount+I;
+        if (!bFansBuilt)
+        {
+            CreateMeshSection(Section,Mesh.Positions,Mesh.Indices,Mesh.Normals,UV,Colors,Tangents,false);
+            if (Surface)
+            {
+                const FLinearColor DyeColors[] = {
+                    {.71f,.016f,.061f}, {.26f,.003f,.029f}, {.98f,.57f,.105f}};
+                auto* Material=UMaterialInstanceDynamic::Create(Surface,this);
+                Material->SetVectorParameterValue(TEXT("Color"),DyeColors[I]);
+                SetMaterial(Section, Material);
+            }
+        }
+        else
+        {
+            UpdateMeshSection(Section,Mesh.Positions,Mesh.Normals,UV,Colors,Tangents);
+        }
+        Mesh.Positions.Reset();
+        Mesh.Normals.Reset();
+        Mesh.Indices.Reset();
+    }
+    bFansBuilt = true;
+}
+
+void UValleyResidentMesh::Perform(float Seconds, int32 Artist, float Energy)
+{
+    if (Artist < Satin::Ruby || Artist > Satin::Kit || Energy<0.f || !FMath::IsFinite(Energy) || !FMath::IsFinite(Seconds))
+    {
+        Animate(FMath::IsFinite(Seconds) ? Seconds : 0.f,false,0.f);
+        return;
+    }
+    const float TargetEnergy = FMath::Clamp(Energy,0.f,1.f);
+    if (Artist != ShowArtist)
+    {
+        if (bFansBuilt)
+            for (int32 I=0; I<3; ++I) SetMeshSectionVisible(PartCount+I, Artist == Satin::Ruby);
+        ShowArtist = Artist;
+        ShowEnergy = TargetEnergy;
+        if (Artist == Satin::Ruby || Artist == Satin::Kit) PrepareHands();
+        WalkAmount = TalkAmount = Flight = Squat = 0.f;
+    }
+    else
+    {
+        const float Delta = Seconds-LastUpdate;
+        if (Delta>=0.f && Delta<.015f) return;
+        // Ease the audience cue response without shifting the musical clock.
+        ShowEnergy = Delta<0.f ? TargetEnergy : FMath::FInterpTo(ShowEnergy,TargetEnergy,Delta,12.f);
+    }
+    LastUpdate = Seconds;
+    const auto P = ValleyDance::Sample(Seconds,Artist,ShowEnergy);
+    FTransform Bones[15];
+    auto Joint = [&](int32 Index, const FVector& Pivot, const FQuat& Rotation)
+    {
+        Bones[Index] = FTransform(Rotation, Pivot-Rotation.RotateVector(Pivots[Index]));
+    };
+    // Solve in the plane defined by the target and a knee or elbow pole.
+    // Principal joints keep their measured lengths even at the reach limit.
+    auto Solve = [&](int32 First, const FVector& Base, const FVector& Target, const FVector& Pole)
+    {
+        const FVector Upper = Pivots[First+1]-Pivots[First];
+        const FVector Lower = Pivots[First+2]-Pivots[First+1];
+        const double A = Upper.Size(), B = Lower.Size();
+        const FVector Axis = (Target-Base).GetSafeNormal();
+        const double D = FMath::Clamp((Target-Base).Size(), FMath::Abs(A-B)+.01, A+B-.01);
+        const FVector Across = (Pole-Axis*FVector::DotProduct(Pole,Axis)).GetSafeNormal();
+        const double Along = (D*D + A*A - B*B)/(2.*D);
+        const FVector Bend = Axis*Along + Across*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
+        const FVector End = Axis*D;
+        Joint(First,Base,FQuat::FindBetweenNormals(Upper.GetSafeNormal(),Bend.GetSafeNormal()));
+        Joint(First+1,Base+Bend,FQuat::FindBetweenNormals(Lower.GetSafeNormal(),(End-Bend).GetSafeNormal()));
+        return Base+End;
+    };
+
+    Joint(0,Pivots[0]+FVector(0.,P.Shift,-P.Drop),FRotator(0.,P.Twist*.32,0.).Quaternion());
+    Joint(1,Bones[0].TransformPosition(Pivots[1]),FRotator(P.Lean,P.Twist,P.Tilt).Quaternion());
+    Joint(2,Bones[1].TransformPosition(Pivots[2]),FRotator(P.Nod,P.Look,P.Tilt*.4).Quaternion());
+    for (int32 Side=0; Side<2; ++Side)
+    {
+        const double S = Side ? 1. : -1.;
+        const auto& L = P.Sides[Side];
+        const int32 Shoulder = 3+Side*6;
+        const int32 Hand = Shoulder+2;
+        const int32 Hip = Shoulder+3;
+        const FVector Start = Bones[0].TransformPosition(Pivots[Hip]);
+        const FVector Foot = Pivots[Hip+2] + FVector(L.Step,L.Out,L.Lift);
+        const FVector Ankle = Solve(Hip,Start,Foot,FVector(1.,S*.15,0.));
+        Joint(Hip+2, Ankle, FRotator(L.Toe,L.Turn,0.).Quaternion());
+
+        const FVector Origin = Bones[1].TransformPosition(Pivots[Shoulder]);
+        const double Forearm = (Pivots[Hand]-Pivots[Hand-1]).Size();
+        const double Length = (Pivots[Shoulder+1]-Pivots[Shoulder]).Size()+Forearm;
+        const FVector Direction = FVector(L.Forward,L.Lateral,L.High).GetSafeNormal();
+        const FVector Goal = Origin + Direction*(Length*L.Reach);
+        const FVector Wrist = Solve(Shoulder,Origin,Goal,FVector(-.59,S*.7,-1.));
+        FQuat HandRotation = Bones[Hand-1].GetRotation();
+        if (Artist == Satin::Kit)
+        {
+            const FVector Index = FVector(7.8,-S*3.2,-14.8).GetSafeNormal();
+            HandRotation = FQuat::FindBetweenNormals(HandRotation.RotateVector(Index),Direction)*HandRotation;
+        }
+        Joint(Hand,Wrist,FQuat(Direction,FMath::DegreesToRadians(L.Wrist))*HandRotation);
+        if (Artist == Satin::Ruby)
+        {
+            const FVector Grip = Pivots[Hand]+FVector(3.9,-S*3.2,-8.5)*(Forearm/22.);
+            BuildFan(Bones[Hand].TransformPosition(Grip),L.FanTilt,L.Spread,L.FanYaw);
+        }
+    }
+    SkinPose(Bones);
+    if (Artist == Satin::Ruby) UpdateFans();
+}
+
+void ValleyPeople::Perform(USceneComponent* Person, float Seconds, int32 Artist, float Energy)
+{
+    if (auto* Resident = Cast<UValleyResidentMesh>(Person)) Resident->Perform(Seconds,Artist,Energy);
 }

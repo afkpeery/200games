@@ -6,9 +6,12 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/SaveGame.h"
 #include "Story.h"
+#include "Satin.h"
 #include "Valley.generated.h"
 
 class AValleyCity;
+class ACameraActor;
+class USpotLightComponent;
 class UAudioComponent;
 class UBoxComponent;
 class UCameraComponent;
@@ -29,6 +32,7 @@ class UValleySave : public USaveGame
     GENERATED_BODY()
 public:
     UPROPERTY(SaveGame) TArray<int32> Record;
+    UPROPERTY(SaveGame) TArray<int32> ClubRecord;
 };
 
 UCLASS()
@@ -84,6 +88,10 @@ private:
     void Cancel();
     void AskReset();
     void Music();
+    void Ascend();
+    void Descend();
+    void Journal();
+    void Track();
     void One();
     void Two();
     void Three();
@@ -117,6 +125,20 @@ public:
 
     Valley::Story Progress;
     Valley::Coupe Palomino;
+    Satin::Campaign Club;
+    Satin::Track Tracking=Satin::Track::Film;
+    int32 Floor=1;
+    bool bJournal=false;
+    bool bEnding=false;
+    double CueFlash=0;
+    int32 LastButton=-1;
+    bool bCueMatched=false;
+    Satin::Address Focus() const;
+    bool TrackingClub() const { return Tracking!=Satin::Track::Film; }
+    void Lift(AValleyDriver* Lead,int32 Step);
+    void Journal();
+    void Track();
+    void NightChoice(int32 Button);
     bool bReady=false;
     bool bMenu=false;
     bool bEdit=false;
@@ -131,7 +153,7 @@ public:
     bool bChapter=false;
     bool bAdvice=false;
 
-    bool Locked() const { return bMenu || bEdit || Speaker>=0; }
+    bool Locked() const { return bMenu || bEdit || bJournal || bEnding || Speaker>=0 || Club.Set.Live(); }
     void StepVehicle(AValleyDriver* Lead,float Seconds);
     void SwitchRide(AValleyDriver* Lead);
     void Interact(AValleyDriver* Lead);
@@ -166,6 +188,22 @@ private:
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Cases;
     UPROPERTY() TObjectPtr<USceneComponent> Beacon;
     UPROPERTY() TObjectPtr<UAudioComponent> Tuner;
+    UPROPERTY() TObjectPtr<UAudioComponent> SetAudio;
+    UPROPERTY() TObjectPtr<USoundWaveProcedural> Score;
+    UPROPERTY() TArray<TObjectPtr<UAudioComponent>> CueAudio;
+    UPROPERTY() TArray<TObjectPtr<USoundWaveProcedural>> Stings;
+    UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> StageLights;
+    UPROPERTY() TArray<TObjectPtr<USceneComponent>> StageFans;
+    UPROPERTY() TObjectPtr<USceneComponent> MirrorBall;
+    UPROPERTY() TObjectPtr<ACameraActor> ShowCamera;
+    void BuildFloors(int32 Place);
+    void StaffFloors();
+    void UpdateStaff(float Seconds,FVector Viewer);
+    void PlaySet(AValleyDriver* Lead);
+    void StageTick(AValleyDriver* Lead,float Seconds);
+    void SetMusic(int32 Artist);
+    void Accent(int32 Button);
+    void ResetStage(AValleyDriver* Lead);
     UPROPERTY() TObjectPtr<USoundWaveProcedural> Station;
     TMap<FString,TArray<FTransform>> Layout;
     TArray<FValleyTraffic> Cars;

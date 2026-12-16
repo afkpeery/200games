@@ -1,5 +1,6 @@
 #include "Valley.h"
 #include "Script.h"
+#include "SatinScript.h"
 #include "ValleyArt.h"
 #include "ValleyPeople.h"
 #include "Components/AudioComponent.h"
@@ -32,12 +33,23 @@ Valley::Point AValleyCity::PersonLocation(int32 Index) const
     if (Index==5) return {-4260,1150};
     if (Index==6) return {-1530,-13140};
     if (Index>=7 && Index<14) return Valley::Lots[Index-7].Local(0,1087);
+    if (Index>=Satin::FirstResident && Index<Satin::FirstResident+Satin::Count)
+        return Club.Find(Index-Satin::FirstResident).At();
     return {};
 }
 
 Valley::Point AValleyCity::Destination() const
 {
     if (Progress.Active>=0) return Valley::Lots[Progress.Active].Door();
+    if (TrackingClub())
+    {
+        const auto Goal=Focus();
+        if (Inside<0)
+            return Valley::Lots[Goal.Venue].Local(0,-217.);
+        if (Goal.Venue!=Inside) return Floor==1 ? Valley::Lots[Inside].Door() : Satin::Landing(Inside,Floor).At();
+        if (Floor!=Goal.Floor) return Satin::Landing(Inside,Floor).At();
+        return Goal.At();
+    }
     return PersonLocation(Progress.Contact());
 }
 
@@ -52,6 +64,16 @@ void AValleyCity::BeginPlay()
         {
             std::copy_n(Data->Record.GetData(),Snapshot.size(),Snapshot.data());
             if (!Progress.Restore(Snapshot)) Show(TEXT("That save was invalid. Starting a new story."));
+            else if (Data->ClubRecord.Num()>0)
+            {
+                Satin::Campaign::Record JournalData{};
+                const bool RightSize=Data->ClubRecord.Num()==static_cast<int32>(JournalData.size());
+                if (RightSize) std::copy_n(Data->ClubRecord.GetData(),JournalData.size(),JournalData.data());
+                if (!RightSize || !Club.Restore(JournalData)) Show(TEXT("Club record damaged. Film story restored."));
+                else if (Club.Request>=0) Tracking=Satin::Track::Request;
+                else if (Club.Booking>=0) Tracking=Satin::Track::Booked;
+                else if (Club.Signed()>0) Tracking=Satin::Track::Club;
+            }
         }
         else Show(TEXT("Could not read the old save. Starting a new story."));
     }
@@ -68,6 +90,7 @@ void AValleyCity::BeginPlay()
         }
         Residents.Add(Person);
     }
+    StaffFloors();
     for (int32 I=0;I<15;++I)
     {
         const FVector Origin(-17400.+(I/5)*12000.,(I%5-2)*12000.+(I%2 ? -1. : 1.)*1175.,1.);
@@ -116,7 +139,8 @@ void AValleyCity::AnimatePeople(float Seconds,FVector Viewer)
         Person->SetRelativeRotation(FMath::RInterpTo(Person->GetRelativeRotation(),FRotator(0,Yaw,0),Seconds,5.f));
         if (D<4700.*4700.) ValleyPeople::Pose(Person,Time,Talking,Walking);
     };
-    for (int32 I=0;I<Residents.Num();++I)
+    UpdateStaff(Seconds,Viewer);
+    for (int32 I=0;I<Satin::FirstResident;++I)
     {
         auto* Person=Residents[I].Get();
         if (Person) Face(Person,Person->GetRelativeLocation(),Person->GetRelativeRotation().Yaw,Speaker==I,false);
@@ -152,7 +176,9 @@ void AValleyCity::Tick(float Seconds)
     LastSafe=Lead->GetActorLocation();
     const auto At=ToPoint(LastSafe);
     Inside=Valley::Interior(At);
+    Floor=Satin::Level(Inside,LastSafe.Z);
     Nearby=-1;
+    StageTick(Lead,Seconds);
     if (Progress.Active>=0)
     {
         const int32 Venue=Progress.Active;
@@ -169,7 +195,12 @@ void AValleyCity::Tick(float Seconds)
                       TEXT("Out of time. You can try the job again."));
         }
     }
-    else if (!Lead->bRiding)
+    else if (!Lead->bRiding && Floor>1 && !Club.Set.Live())
+    {
+        const int32 Who=Club.Nearest(Inside,Floor,At);
+        if (Who>=0) Nearby=Satin::FirstResident+Who;
+    }
+    else if (!Lead->bRiding && Floor==1)
     {
         double Best=500.;
         for (int32 I=Inside<0 ? 0 : Inside+7; I<(Inside<0 ? 7 : Inside+8); ++I)
@@ -179,7 +210,7 @@ void AValleyCity::Tick(float Seconds)
         }
     }
     AnimateStreet(Seconds,LastSafe);
-    if (bRadio) AudioTick();
+    if (bRadio && !Club.Set.Live()) AudioTick();
 }
 
 void AValleyCity::Show(const FString& Message)
@@ -193,6 +224,8 @@ void AValleyCity::Save()
     auto* Data=CastChecked<UValleySave>(UGameplayStatics::CreateSaveGameObject(UValleySave::StaticClass()));
     const auto Snapshot=Progress.Save();
     Data->Record.Append(Snapshot.data(),static_cast<int32>(Snapshot.size()));
+    const auto Ledger=Club.Save();
+    Data->ClubRecord.Append(Ledger.data(),static_cast<int32>(Ledger.size()));
     if (!UGameplayStatics::SaveGameToSlot(Data,Slot,0)) Show(TEXT("Save failed. Your current session is still active."));
 }
 
@@ -203,10 +236,25 @@ FString AValleyCity::Hint(const AValleyDriver* Lead) const
     const auto At=ToPoint(Lead->GetActorLocation());
     if (Progress.Active>=0 && Progress.Cases!=7) return TEXT("E  Collect a gold case");
     FString Prompt;
+    if (Floor>1)
+    {
+        if (Nearby>=Satin::FirstResident)
+            Prompt=FString::Printf(TEXT("E  Talk to %s"),Satin::Cast[Nearby-Satin::FirstResident].Name);
+        if (Club.AtConsole(Inside,Floor,At)) Prompt+=TEXT("    H  Run booked set");
+        if (Satin::AtLift(Inside,At))
+        {
+            if (Floor<Satin::TopFloor(Inside)) Prompt+=TEXT("    Q  Green Room");
+            Prompt+=TEXT("    Z  Lift down");
+        }
+        if (Prompt.IsEmpty()) Prompt=TEXT("Find the blue mat at the lift.    Z  Down     J  Journal");
+        return Prompt.TrimStartAndEnd();
+    }
     if (Nearby>=0)
         Prompt=FString::Printf(TEXT("E  Talk to %s"), Nearby<7 ? Valley::Locals[Nearby].Name : Valley::Venues[Nearby-7].Host);
     if (Inside>=0 && Progress.Active<0 && Valley::Fees[Inside] && !(Progress.Jobs&(1<<Inside)))
         Prompt+=FString::Printf(TEXT("    H  %s   $%d"),Valley::Venues[Inside].Job,Valley::Fees[Inside]);
+    if (Inside>=0 && Progress.Active<0 && Satin::AtLift(Inside,At))
+        Prompt+=FString::Printf(TEXT("    Q  Lift to %s"),Satin::Room(Inside,2));
     const int32 I=Entrance(At);
     if (I>=0) Prompt+=Inside>=0 ? FString(TEXT("    B  Step outside")) : FString::Printf(TEXT("    B  Enter %s"),Valley::Venues[I].Sign);
     if (Inside<0 && Palomino.Nearby(At)) Prompt+=TEXT("    F  Drive the Palomino");
@@ -215,7 +263,7 @@ FString AValleyCity::Hint(const AValleyDriver* Lead) const
 
 void AValleyCity::Interact(AValleyDriver* Lead)
 {
-    if (bMenu || bEdit || Lead->bRiding) return;
+    if (bMenu || bEdit || bJournal || bEnding || Club.Set.Live() || Lead->bRiding) return;
     if (Speaker>=0) { FinishConversation(); return; }
     if (Progress.Active>=0)
     {
@@ -252,6 +300,7 @@ void AValleyCity::FinishConversation()
 void AValleyCity::Door(AValleyDriver* Lead)
 {
     if (Locked() || Lead->bRiding) return;
+    if (Floor>1) { Show(TEXT("Use Z at the lift to return to the lobby.")); return; }
     const int32 I=Entrance(ToPoint(Lead->GetActorLocation()));
     if (I<0) { Show(TEXT("Walk to a marquee entrance first.")); return; }
     if (Inside>=0 && Progress.Active>=0 && Progress.Cases!=7)
@@ -271,7 +320,14 @@ void AValleyCity::Door(AValleyDriver* Lead)
 
 void AValleyCity::Job(AValleyDriver* Lead)
 {
-    if (Lead->bRiding || bMenu || bEdit || Progress.Active>=0 || (Speaker>=0 && Speaker<7)) return;
+    if (Lead->bRiding || bMenu || bEdit || bJournal || bEnding || Club.Set.Live() ||
+        Progress.Active>=0 || (Speaker>=0 && Speaker<7)) return;
+    if (Floor>1)
+    {
+        if (Inside==0 && Floor==2) PlaySet(Lead);
+        else Show(TEXT("Visit Starlight 2F for stage shifts. Courier jobs start in the lobby."));
+        return;
+    }
     if (Inside>=0 && Progress.Begin(Inside))
     {
         Speaker=-1;
@@ -299,6 +355,7 @@ void AValleyCity::ChangeCostume(AValleyDriver* Lead)
 
 void AValleyCity::Choice(AValleyDriver* Lead,int32 Index)
 {
+    if (Club.Set.Live() || Speaker>=Satin::FirstResident) { NightChoice(Index); return; }
     if (bEdit && Index>=0 && Index<6)
     {
         int& Item=Progress.Style[Index];
@@ -318,6 +375,11 @@ void AValleyCity::Accept(AValleyDriver* Lead)
     {
         if (bConfirmReset)
         {
+            if (Club.Set.Live()) ResetStage(Lead);
+            Club={};
+            Floor=1;
+            Tracking=Satin::Track::Film;
+            bJournal=bEnding=false;
             Progress={};
             Palomino={};
             Lead->ReturnHome();
@@ -333,6 +395,7 @@ void AValleyCity::Accept(AValleyDriver* Lead)
         }
         Back(Lead);
     }
+    else if (bJournal || bEnding) bJournal=bEnding=false;
     else if (bEdit)
     {
         bEdit=false;
@@ -344,7 +407,8 @@ void AValleyCity::Accept(AValleyDriver* Lead)
 
 void AValleyCity::Back(AValleyDriver* Lead)
 {
-    if (bEdit)
+    if (bJournal || bEnding) bJournal=bEnding=false;
+    else if (bEdit)
     {
         Progress.Style=PreviousStyle;
         ChangeCostume(Lead);
@@ -371,7 +435,7 @@ void AValleyCity::Restart(AValleyDriver* Lead)
 
 void AValleyCity::Radio()
 {
-    if (bMenu) return;
+    if (bMenu || Club.Set.Live()) return;
     bRadio=!bRadio;
     if (!bRadio)
     {

@@ -209,6 +209,10 @@ void AValleyDriver::Confirm() { if (City) City->Accept(this); }
 void AValleyDriver::Cancel() { if (City) City->Back(this); }
 void AValleyDriver::AskReset() { if (City) City->Restart(this); }
 void AValleyDriver::Music() { if (City) City->Radio(); }
+void AValleyDriver::Ascend() { if (City) City->Lift(this,1); }
+void AValleyDriver::Descend() { if (City) City->Lift(this,-1); }
+void AValleyDriver::Journal() { if (City) City->Journal(); }
+void AValleyDriver::Track() { if (City) City->Track(); }
 void AValleyDriver::One() { if (City) City->Choice(this,0); }
 void AValleyDriver::Two() { if (City) City->Choice(this,1); }
 void AValleyDriver::Three() { if (City) City->Choice(this,2); }
@@ -239,6 +243,10 @@ void AValleyDriver::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindKey(EKeys::P,IE_Pressed,this,&AValleyDriver::Cancel).bExecuteWhenPaused=true;
     Input->BindKey(EKeys::R,IE_Pressed,this,&AValleyDriver::AskReset).bExecuteWhenPaused=true;
     Input->BindKey(EKeys::M,IE_Pressed,this,&AValleyDriver::Music);
+    Input->BindKey(EKeys::Q,IE_Pressed,this,&AValleyDriver::Ascend);
+    Input->BindKey(EKeys::Z,IE_Pressed,this,&AValleyDriver::Descend);
+    Input->BindKey(EKeys::J,IE_Pressed,this,&AValleyDriver::Journal);
+    Input->BindKey(EKeys::T,IE_Pressed,this,&AValleyDriver::Track);
     Input->BindKey(EKeys::One,IE_Pressed,this,&AValleyDriver::One);
     Input->BindKey(EKeys::Two,IE_Pressed,this,&AValleyDriver::Two);
     Input->BindKey(EKeys::Three,IE_Pressed,this,&AValleyDriver::Three);

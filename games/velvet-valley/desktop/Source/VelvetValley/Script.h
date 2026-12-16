@@ -11,7 +11,7 @@ struct Chapter
 };
 
 inline constexpr Chapter Script[] = {
-    { TEXT("A favor for Frankie"),TEXT("Meet Frankie at the Starlight Club."),
+    { TEXT("A favor for Frankie"),TEXT("Meet Frankie at the Starlight Lounge."),
       TEXT("June says you can drive. Take this reel over to Bell Pictures. Keep it off the dashboard. That little can is our whole summer.") },
     { TEXT("The last reel"),TEXT("Deliver the reel to June at Bell Pictures."),
       TEXT("The film survived. So might we. There's a producer waiting at the Sunset Motor Inn. Give his assistant this envelope. We're making the picture our way.") },
@@ -25,7 +25,7 @@ inline constexpr Chapter Script[] = {
       TEXT("Now we have a picture. June has the premiere list over at Bell. Pick it up. Half the Valley thinks they're invited.") },
     { TEXT("The guest list"),TEXT("Get the list from June at Bell Pictures."),
       TEXT("Give this list to Frankie. Save a seat for every grip, runner and driver. The names in small print built this film too.") },
-    { TEXT("A place in the picture"),TEXT("Return to Frankie at the Starlight Club."),
+    { TEXT("A place in the picture"),TEXT("Return to Frankie at the Starlight Lounge."),
       TEXT("A real premiere! You kept the wheels turning. There's a chair inside with your name on it. Enjoy the Valley. You earned it.") }
 };
 
@@ -55,7 +55,7 @@ struct Venue
     const TCHAR* Job;
 };
 inline constexpr Venue Venues[] = {
-    {TEXT("STARLIGHT"),TEXT("Mara  /  Lounge manager"),TEXT("edie"),TEXT("Bring the three cases outside before the doors open. The driver is waiting a block away."),TEXT("The Velvet Take")},
+    {TEXT("STARLIGHT LOUNGE"),TEXT("Mara  /  Lounge manager"),TEXT("edie"),TEXT("Bring the three cases outside before the doors open. The driver is waiting a block away."),TEXT("The Velvet Take")},
     {TEXT("BELL PICTURES"),TEXT("Artie  /  Production"),TEXT("courier"),TEXT("Those three reels have to be in the archive tonight. Pick them up and get clear of the lot."),TEXT("The Missing Archive")},
     {TEXT("SUNSET MOTOR INN"),TEXT("Leon  /  Night clerk"),TEXT("banker"),TEXT("Three bags, one checkout. Our guests have a train to catch."),TEXT("Midnight Checkout")},
     {TEXT("VALLEY LIGHTING"),TEXT("Ray  /  Best boy"),TEXT("amir"),TEXT("Rosa meets the crew out front. She knows the value of every last bulb."),TEXT("")},
