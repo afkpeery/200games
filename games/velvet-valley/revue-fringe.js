@@ -81,7 +81,14 @@ export function flyingFringe(spec, rig, anchor) {
   let previous = turn.y,
     trail = 0,
     last = null;
-  return (time, beat, energy) => {
+  return (time, beat, energy, solo = false) => {
+    skirt.visible = !solo;
+    if (solo) {
+      previous = turn.y;
+      last = time;
+      trail = 0;
+      return;
+    }
     const dt = Math.max(0, Math.min(0.12, time - (last ?? time)));
     const delta = turn.y - previous;
     const speed = Math.atan2(sin(delta), cos(delta)) / Math.max(dt, 0.016);
@@ -96,8 +103,8 @@ export function flyingFringe(spec, rig, anchor) {
       const kick = Math.max(0, -sin(hip.rotation.x) * cos(center));
       const front = Math.max(0, cos(center));
       const sway = 0.081 * sweep + 0.041 * sin(0.91 * beat + index * 0.45);
-      const distance = flare + Math.abs(trail) * 0.158 + 0.043 * sweep + 0.2 * kick;
-      const ya = root + 0.035 * sin(center);
+      const distance = flare * 0.69 + Math.abs(trail) * 0.158 + 0.043 * sweep + 0.2 * kick;
+      const ya = root + 0.022 * sin(center) - 0.023;
       for (let k = 0; k <= steps; k++) {
         const t = k / steps;
         const theta = side * center + (sway - trail) * t * t;
@@ -105,14 +112,15 @@ export function flyingFringe(spec, rig, anchor) {
           arc * (style === 'pearls' ? (k % 2 ? 0.45 : 1) : style === 'mirror' && k === steps ? 0.27 : 1);
         const ripple = 0.012 * sin(index * 2.42 + beat * 0.44 + t * 2);
         const radius = (distance + ripple) * t;
-        const y = ya - length * t + 0.022 * sweep * t * t + (0.045 * kick + 0.041 * Math.abs(trail)) * t;
+        const y =
+          ya - length * 0.61 * t + 0.022 * sweep * t * t + (0.045 * kick + 0.041 * Math.abs(trail)) * t;
         for (let sign = -1; sign <= 1; sign += 2) {
           const a = theta + sign * width;
           position.setXYZ(
             i++,
-            (0.183 + radius) * sin(a),
+            (0.202 + radius) * sin(a),
             y,
-            (0.126 + radius * 0.86) * cos(a) + front * 0.042 * t,
+            (0.148 + radius * 0.86) * cos(a) + front * 0.042 * t,
           );
         }
       }

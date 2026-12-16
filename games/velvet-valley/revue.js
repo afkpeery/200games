@@ -6,7 +6,7 @@ import { choreography } from './revue-dance.js';
 import { dress } from './revue-wardrobe.js';
 import { spotlights } from './revue-lights.js';
 
-const COMPANY = [
+export const COMPANY = [
   {
     id: 'ruby',
     name: 'Ruby Vale',
@@ -229,5 +229,17 @@ export function createRevue(parent) {
     lights(ensemble, clock, cue, reduced);
   }
   update(0);
-  return { update };
+  function nearby(p) {
+    let best = null,
+      distance = 3.85;
+    for (const { anchor, spec } of ensemble) {
+      const d = Math.hypot(p.x - anchor.position.x, p.z - anchor.position.z);
+      if (d < distance) {
+        best = spec.id;
+        distance = d;
+      }
+    }
+    return best;
+  }
+  return { update, nearby };
 }

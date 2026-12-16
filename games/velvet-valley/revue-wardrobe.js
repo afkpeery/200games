@@ -208,7 +208,7 @@ function tiara(spec, rig) {
   jewels(head, band);
 }
 
-function handPieces(spec, rig) {
+function handPieces(spec, rig, privateDance) {
   const { base, trim, accent, deep } = spec;
   const ruby = spec.id === 'ruby',
     pearl = spec.id === 'pearl';
@@ -227,6 +227,7 @@ function handPieces(spec, rig) {
       ]);
     }
     jewels(wrist, cuff);
+    if (privateDance) return;
     const handle = new T.Group();
     handle.position.set(side * (ruby ? 0.017 : 0.034), ruby ? -0.048 : -0.023, ruby ? 0.078 : 0.047);
     wrist.add(handle);
@@ -301,8 +302,10 @@ function handPieces(spec, rig) {
   const inverse = new T.Quaternion(),
     angle = new T.Quaternion(),
     euler = new T.Euler();
-  return (time, beat, energy, open, lift) => {
+  return (time, beat, energy, open, lift, solo) => {
     for (const { side, wrist, arm, elbow, handle, fan } of props) {
+      handle.visible = !solo;
+      if (solo) continue;
       inverse
         .copy(rig.top.quaternion)
         .multiply(arm.quaternion)
@@ -370,7 +373,13 @@ function mantle(spec, rig, anchor) {
   const clasp = new T.Vector3(),
     span = new T.Vector3();
   let attached = true;
-  return (time, beat, energy, open, drop) => {
+  return (time, beat, energy, open, drop, solo) => {
+    cloth.visible = !solo && anchor.visible;
+    if (!cloth.visible) {
+      contact.visible = false;
+      return;
+    }
+    if (drop === 1) contact.visible = true;
     if (drop === 1 && cloth.userData.folded) return;
     cloth.userData.folded = drop === 1;
     if (attached || drop === 0) {
@@ -473,16 +482,19 @@ function grip(rig) {
   body.geometry.computeVertexNormals();
 }
 
-export function dress(spec, rig, anchor) {
-  if (spec.id === 'ruby') grip(rig);
+export function dress(spec, rig, anchor, privateDance = false) {
+  if (spec.id === 'ruby' && !privateDance) grip(rig);
   stageSuit(spec, rig);
   tiara(spec, rig);
-  const hands = handPieces(spec, rig);
+  const hands = handPieces(spec, rig, privateDance);
+  // Dedicated solo performers retain their wrist jewelry but need no
+  // stage props, animated cloth buffers or separate drop shadows.
+  if (privateDance) return () => {};
   const cape = mantle(spec, rig, anchor);
   const fringe = flyingFringe(spec, rig, anchor);
-  return (time, beat, energy, open, drop, lift) => {
-    fringe(time, beat, energy);
-    hands(time, beat, energy, open, lift);
-    cape(time, beat, energy, open, drop);
+  return (time, beat, energy, open, drop, lift, solo = privateDance) => {
+    fringe(time, beat, energy, solo);
+    hands(time, beat, energy, open, lift, solo);
+    cape(time, beat, energy, open, drop, solo);
   };
 }

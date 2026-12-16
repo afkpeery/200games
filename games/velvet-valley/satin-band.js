@@ -87,17 +87,44 @@ const charts = {
   },
 };
 
+// The encore pianist plays a second chorus over the same rhythm section.
+// Each bar gives the chord attacks in eighths, the voicing and the melody.
+// prettier-ignore
+const encores = {
+  // Last light. Two broad arcs that settle into a half-time close.
+  ruby: [
+    [[1, 4, 7], [55, 60, 64, 69], [69, 0, 72, 76, 0, 79, 0, 76]],
+    [[1, 4],    [54, 60, 64, 71], [74, 0, 0, 71, 0, 69, 0, 0]],
+    [[1, 4, 7], [55, 59, 64, 69], [67, 0, 71, 74, 0, 79, 0, 76]],
+    [[0, 4],    [56, 59, 62, 65], [77, 0, 0, 0, 76, 0, 0, 0]],
+  ],
+  // Blue velvet swing. Chords answer the pickups on the backbeat.
+  pearl: [
+    [[2, 6],    [53, 58, 63, 68], [0, 65, 68, 0, 70, 72, 0, 0]],
+    [[1, 4],    [56, 61, 63, 65], [73, 0, 0, 72, 0, 68, 65, 0]],
+    [[2, 6],    [54, 58, 61, 65], [0, 66, 70, 0, 73, 77, 0, 0]],
+    [[1, 4, 6], [54, 58, 60, 63], [75, 0, 0, 72, 70, 0, 68, 0]],
+  ],
+  // Sunset express. Alternating octave calls over offbeat piano stabs.
+  kit: [
+    [[1, 3, 5, 7], [53, 57, 60, 65], [69, 81, 0, 77, 0, 74, 72, 0]],
+    [[0, 3, 5, 6], [53, 59, 64, 69], [67, 79, 0, 76, 0, 74, 0, 71]],
+    [[1, 3, 5, 7], [53, 58, 62, 67], [70, 82, 0, 79, 0, 77, 74, 0]],
+    [[0, 3, 6],    [55, 61, 64, 66], [76, 0, 73, 69, 0, 73, 76, 0]],
+  ],
+};
+
 // Synthesize once on demand. Wrapping every tail over the loop boundary
 // keeps the downbeat clean even if rendering stalls for several frames.
-function record(audio, artist) {
+function record(audio, artist, encore, rhythmTrack) {
   const { bpm, swing, comp, bars } = charts[artist];
   const jazz = artist === 'pearl',
     disco = artist === 'kit';
   const rate = 16000;
   const length = Math.round((rate * 60 * bars.length * 4) / bpm);
   const eighth = length / (bars.length * 8);
-  const tracks = [audio.createBuffer(1, length, rate), audio.createBuffer(1, length, rate)];
-  const rhythm = tracks[0].getChannelData(0),
+  const tracks = [rhythmTrack ?? audio.createBuffer(1, length, rate), audio.createBuffer(1, length, rate)];
+  const rhythm = rhythmTrack ? null : tracks[0].getChannelData(0),
     keys = tracks[1].getChannelData(0);
   // A single small wavetable handles pitched instruments and the drum skins.
   const turn = 8192,
@@ -142,16 +169,18 @@ function record(audio, artist) {
   }
 
   bars.forEach(([bass, chord, melody], bar) => {
+    const [accents, voicing, lead] = encore ? encores[artist][bar] : [comp, chord, melody];
     for (let i = 0; i < 8; i++) {
       const start = Math.round((bar * 8 + i + (i % 2) * swing) * eighth);
-      drums(start, i);
-      if (bass[i]) note(rhythm, start, bass[i], disco ? 1.3 : 2.35, 0.085, 0.47);
-      if (comp.includes(i)) {
-        for (const pitch of chord)
+      if (rhythm) {
+        drums(start, i);
+        if (bass[i]) note(rhythm, start, bass[i], disco ? 1.3 : 2.35, 0.085, 0.47);
+      }
+      if (accents.includes(i)) {
+        for (const pitch of voicing)
           note(keys, start, pitch, jazz ? 5.4 : disco ? 0.84 : 2.1, 0.025, disco ? 0.69 : 0.24);
       }
-      if (melody[i])
-        note(keys, start, melody[i], jazz ? 3.6 : disco ? 1.38 : 2.17, 0.065, jazz ? 0.12 : 0.42);
+      if (lead[i]) note(keys, start, lead[i], jazz ? 3.6 : disco ? 1.38 : 2.17, 0.065, jazz ? 0.12 : 0.42);
     }
   });
   return tracks;
@@ -159,7 +188,7 @@ function record(audio, artist) {
 
 export function createBand() {
   const records = new Map();
-  let context, artist, voices, lastMix;
+  let context, tracks, voices, lastMix;
   function stop() {
     if (!voices) return;
     const now = context.currentTime;
@@ -177,13 +206,20 @@ export function createBand() {
       return;
     }
     let at = audio.currentTime;
-    if (!voices || context !== audio || artist !== show.artist) {
+    const { artist } = show;
+    const style = show.style === 'encore' ? 'encore' : 'signature';
+    if (!records.has(artist)) records.set(artist, {});
+    const songs = records.get(artist);
+    if (!songs[style]) {
+      songs[style] = record(audio, artist, style === 'encore', songs.rhythm);
+      songs.rhythm = songs[style][0];
+    }
+    if (!voices || context !== audio || tracks !== songs[style]) {
       stop();
       context = audio;
-      artist = show.artist;
-      if (!records.has(artist)) records.set(artist, record(audio, artist));
+      tracks = songs[style];
       at = audio.currentTime + 0.01;
-      voices = records.get(artist).map((buffer) => {
+      voices = tracks.map((buffer) => {
         const source = audio.createBufferSource(),
           level = audio.createGain();
         source.buffer = buffer;
@@ -194,7 +230,8 @@ export function createBand() {
           source.disconnect();
           level.disconnect();
         };
-        source.start(at);
+        // When unmuting or resuming during a solo, join its current beat.
+        source.start(at, (show.elapsed || 0) % buffer.duration);
         return { source, level };
       });
       lastMix = null;

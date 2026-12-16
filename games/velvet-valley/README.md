@@ -17,6 +17,7 @@ Los Angeles, 1977. Start on foot beside your Palomino coupe. Follow the gold mar
 | F | Enter your nearby Palomino | Stop and get out |
 | L | | Switch headlights on or off |
 | E | Talk, collect an item or use a nearby object | |
+| M | Meet the dancers on 2F or 3F at Starlight | |
 | B | Enter a marked building or leave through its south doorway | |
 | Q | Open the journal or track a story | Review your journal |
 | H | Start an available job on the ground floor | |
@@ -66,7 +67,17 @@ Walk outside and open the journal to hail a cab to a tracked door or sidewalk le
 
 ## The Satin Room
 
-Choose **The Satin Room** on the title screen to start on Starlight’s second floor with your current character and progress. You can also enter from the street. The optional eight-chapter story follows a strip club’s expiring lease, a disputed film release and a vote over who will own the show. The three fictional adult performers wear opaque stage costumes with removable capes. Ruby pairs a crimson corset with gold piping and feather fans. Pearl wears ivory with silver beading. Kit wears a sapphire halter with mirrored trim. Their gloves, stockings and moving fringe follow the choreography.
+Choose **The Satin Room** on the title screen to start on Starlight’s second floor with your current character and progress. You can also enter from the street. The optional eight-chapter story follows a strip club’s expiring lease, a disputed film release and a vote over who will own the show.
+
+### Meet the dancers
+
+Press **M** or tap **Meet dancers** on 2F or 3F. You can also use **E** at a stage-side prompt or choose **Spend time** during a Green Room conversation. Choose Ruby, Pearl or Kit to sit down with her in the private lounge. Each dancer has two conversation topics. Pick the follow-up that appears after each answer. You can switch dancers and come back to the same conversation during your visit.
+
+Choose **Ask for a dance** for her signature number or choose the second title for a different routine. Each dance lasts 16 beats. **Cheer** for a reaction, turn the music on or off, pause or go **Back to chat**. After the last beat you can ask for an encore. **Esc** or **Close** returns you to the same spot in the club. These visits are free and leave story progress, bookings, trust and earnings unchanged. With reduced motion enabled, the dancer holds a pose during the music.
+
+The three adult performers wear two-piece bikinis for their stage and solo numbers. Ruby wears crimson with gold piping, Pearl wears gathered ivory with silver trim and Kit wears a sapphire halter. The larger props and capes stay on the main stage.
+
+### Run a show
 
 1. Meet Sal Russo on 2F. Choose who hires you, then walk to the console in front of the stage.
 2. Book Ruby Vale (32), Pearl West (38) or Kit Lane (29). A guaranteed fee protects the artist’s income, a split pays a percentage of attendance, and a crew benefit sends $36 to the fund in place of your fee.

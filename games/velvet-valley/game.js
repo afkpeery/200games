@@ -429,6 +429,7 @@ if (renderer) {
     if (e.repeat) return;
     if (e.code === 'Space') movement.jump();
     if (e.code === 'KeyQ') expansion.journal();
+    if (e.code === 'KeyM') expansion.invite();
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyF') toggleCar();
     if (e.code === 'KeyL') lamps();
@@ -489,6 +490,9 @@ if (renderer) {
   }
   $('sound').onclick = radioToggle;
   const band = createBand();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) band.stop();
+  });
   function music(dt) {
     if (radio && audio && expansion.show) {
       band.update(audio, expansion.show);
@@ -778,6 +782,7 @@ if (renderer) {
   };
   const expansion = expand({
     savedCareer,
+    playerName: () => profile.name,
     cash: () => cash,
     bindCareer: (book) => {
       career = book;

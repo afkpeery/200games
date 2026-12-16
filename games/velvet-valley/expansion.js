@@ -423,6 +423,7 @@ export function expand(g) {
     tick,
     interact,
     journal: journal.open,
+    invite: journal.invite,
     beginSatin() {
       enter(sites.find((s) => s.type === 'club'));
       levels.go(2);
