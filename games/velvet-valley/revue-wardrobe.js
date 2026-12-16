@@ -1,151 +1,12 @@
 // One skinned, opaque costume stays on each performer for the entire number.
 // Only the mantle is released. Plumes, stones and wrist pieces follow the bones.
 import * as T from 'three';
+import { stageSuit } from './revue-costumes.js';
+import { flyingFringe } from './revue-fringe.js';
 import { canvasTexture, seeded } from './actors/texture.js';
 
 const { sin, cos, PI, pow } = Math;
 const { clamp, smoothstep, lerp } = T.MathUtils;
-
-function stageSuit(spec, rig) {
-  const [outfit, shoes, , , , skin] = rig.meshes;
-  const waist = rig.joints[0][1],
-    kit = spec.id === 'kit',
-    pearl = spec.id === 'pearl';
-  skin.material.color.multiplyScalar(pearl ? 0.65 : kit ? 0.68 : 0.92);
-  skin.material.roughness = 0.65;
-  if (pearl) rig.meshes[3].material.color.set(0xe0c29f);
-  if (kit) {
-    // Widen the lower trousers around each shin to create a split bell hem.
-    const geometry = (outfit.geometry = outfit.geometry.clone());
-    const vertices = geometry.attributes.position;
-    for (let i = 0; i < vertices.count; i++) {
-      const x = vertices.getX(i),
-        y = vertices.getY(i),
-        z = vertices.getZ(i);
-      const flare = 1 - smoothstep(y, 0.065, 0.37);
-      const axis = Math.sign(x) * lerp(0.15, 0.125, y / 0.43);
-      vertices.setXYZ(i, x + (x - axis) * flare * 1.48, y - 0.032 * flare, z + (z - 0.025) * flare * 1.1);
-    }
-    geometry.computeVertexNormals();
-  }
-  const mat = (outfit.material = new T.MeshStandardMaterial({
-    color: spec.base,
-    metalness: pearl ? 0.18 : 0.23,
-    roughness: 0.405,
-    side: T.DoubleSide,
-    normalMap: outfit.material.normalMap,
-    normalScale: new T.Vector2(0.33, 0.33),
-  }));
-  mat.customProgramCacheKey = () => 'satin-sequins';
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      cut: { value: kit ? 2 : pearl ? 1 : 0 },
-      waist: { value: waist },
-      inset: { value: new T.Color(spec.deep) },
-      binding: { value: new T.Color(spec.trim) },
-    });
-    shader.vertexShader =
-      'varying vec3 panel; varying vec2 pattern;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\npanel=position;pattern=uv;',
-      );
-    shader.fragmentShader =
-      `
-      varying vec3 panel;
-      varying vec2 pattern;
-      uniform float waist;
-      uniform float cut;
-      uniform vec3 inset;
-      uniform vec3 binding;
-      float lattice(float d, float width){
-        float feather=min(.019,fwidth(d)*.45);
-        return 1.-smoothstep(width,width+.002+feather,abs(d));
-      }
-    ` +
-      shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
-        #include <color_fragment>
-        vec3 q=panel/waist;
-        float x=abs(q.x);
-        float y=q.y;
-        float piping=0.;
-        float contrast=0.;
-        float belt=lattice(y-1.035,.034);
-        if(cut<.5){
-          // A scalloped crimson bolero with gold braid and satin boots.
-          float v=y-1.12-x*.94;
-          piping=max(lattice(v,.012),lattice(v-.061,.006));
-          piping=max(piping,lattice(y-.67-.16*x,.018));
-          contrast=max(1.-smoothstep(.64,.67,y),1.-smoothstep(-.003,.003,v)*step(1.06,y));
-          piping=max(piping,lattice(y-1.51+.17*x,.012)*step(y,1.53));
-        }else if(cut<1.5){
-          // Cascading pearl embroidery on a bias-cut ivory shift.
-          float cascade=y-.68-.36*x;
-          piping=max(lattice(cascade,.014),lattice(cascade-.052,.008));
-          piping=max(piping,lattice(y-1.3-.47*x,.007));
-          contrast=.65*max(lattice(y-1.28-.47*x,.032),lattice(y-.666-.36*x,.036));
-        }else{
-          // Alternating chevrons and mirror trim on the flared jumpsuit.
-          float ray=y-1.14-.83*x;
-          piping=max(lattice(ray,.017),lattice(ray-.079,.01));
-          piping=max(piping,lattice(y-.15-.43*x,.018));
-          piping=max(piping,lattice(y-.23-.43*x,.013));
-          contrast=max(lattice(ray,.048),1.-smoothstep(.14,.155,y));
-        }
-        float rim=lattice(abs(y-1.035)-.034,.006);
-        float buckle=belt*lattice(length(vec2(x,(y-1.035)*1.68)),.053)*smoothstep(.04,.075,q.z);
-        vec3 dye=mix(diffuseColor.rgb,inset,contrast);
-        dye=mix(dye,inset,.85*belt);
-        dye=mix(dye,binding,max(max(piping,rim),buckle));
-        vec2 tiles=pattern*vec2(185.,171.);
-        vec2 stone=floor(tiles);
-        float key=fract(52.982*fract(dot(stone,vec2(.06711,.005837))));
-        float detail=1.-smoothstep(.35,2.35,length(fwidth(tiles)));
-        float sequin=(1.-smoothstep(.19,.46,length(fract(tiles)-.5)))*detail;
-        diffuseColor.rgb=dye*(.94+.11*sequin+.05*detail*key);
-      `,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `
-        #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+.09*(key-.5)*detail-.061*sequin,.22,.49);
-      `,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `
-        float glint=pow(max(0.,sin(23.*key+dot(normal,normalize(vViewPosition))*10.)),28.);
-        outgoingLight+=binding*(.11*piping+.16*glint*sequin);
-        #include <opaque_fragment>
-      `,
-        );
-  };
-  shoes.material = new T.MeshStandardMaterial({
-    color: pearl ? 0xd9d5cd : spec.deep,
-    metalness: 0.24,
-    roughness: 0.23,
-  });
-  if (pearl) {
-    // Silver stockings below the hem. Keep existing face, eyes and expression shading.
-    const material = skin.material;
-    const prior = material.onBeforeCompile;
-    material.customProgramCacheKey = () => 'pearl-stockings';
-    material.onBeforeCompile = (shader) => {
-      prior(shader);
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
-        #include <color_fragment>
-        if(neutral.y<.76) diffuseColor.rgb=vec3(.46,.41,.41);
-      `,
-      );
-    };
-  }
-}
 
 let plume;
 function featherMap() {
@@ -330,6 +191,20 @@ function tiara(spec, rig) {
       ]);
     }
   }
+  const length = spec.id === 'kit' ? 0.046 : 0.052;
+  for (let i = 0; i < 36; i++) {
+    const angle = (i * PI) / 18;
+    band.push([
+      length * sin(angle),
+      0.018,
+      0.026 + length * cos(angle),
+      0.0065,
+      spec.id === 'pearl' ? 0.006 : 0.009,
+      0.0065,
+      i % 3 === 0 ? base : trim,
+    ]);
+  }
+  band.push([0, 0.003, 0.026 + length, 0.012, 0.017, 0.009, accent]);
   jewels(head, band);
 }
 
@@ -535,15 +410,15 @@ function mantle(spec, rig, anchor) {
         const v = j / rows,
           u = (i * 2) / cols - 1;
         const ripple = sin(time * 4 - v * 4 + u * 7);
-        const width = kit ? 0.183 + v * (0.26 + 0.29 * flare) : 0.18 + v * (0.27 + 0.52 * flare);
+        const width = kit ? 0.183 + v * (0.15 + 0.22 * flare) : 0.18 + v * (0.21 + 0.39 * flare);
         const neck = (1 - smoothstep(v, 0, 0.27)) * (1 - fold);
         const x = lerp(
           u * width * (1 - 0.78 * fold) + rig.top.parent.position.x * (1 - v) * (1 - fold),
           clasp.x + span.x * u,
           neck,
         );
-        const freeEdge = pow(Math.abs(u), 2) * v * flare * (kit ? 0.36 : 0.83);
-        const fall = (heightTop - 0.135) * v;
+        const freeEdge = pow(Math.abs(u), 2) * v * flare * (kit ? 0.2 : 0.44);
+        const fall = (heightTop - (kit ? 0.51 : 0.58) * height) * v;
         const y =
           lerp(
             heightTop +
@@ -604,7 +479,9 @@ export function dress(spec, rig, anchor) {
   tiara(spec, rig);
   const hands = handPieces(spec, rig);
   const cape = mantle(spec, rig, anchor);
+  const fringe = flyingFringe(spec, rig, anchor);
   return (time, beat, energy, open, drop, lift) => {
+    fringe(time, beat, energy);
     hands(time, beat, energy, open, lift);
     cape(time, beat, energy, open, drop);
   };

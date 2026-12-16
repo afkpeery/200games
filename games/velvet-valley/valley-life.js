@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { person, gait } from './characters.js';
+import { sidewalkWalk } from './sidewalk.js';
 import { errandBook, requests } from './valley-errands.js';
 import { furnish, fixtures, storefronts } from './valley-venues.js';
 
@@ -69,7 +70,9 @@ function handProp(model, activity) {
     mesh(drum, 0x422717, 0, 0.061, 0, 0.076, 0.004, 0.076);
   }
   const orientation = new T.Quaternion();
-  return (t, near) => {
+  let distance = 0;
+  return ({ travel, speed, attention }) => {
+    distance += travel;
     limb.arm.rotation.x = activity === 'bag' ? -0.03 : activity === 'paper' ? -0.45 : -0.21;
     limb.elbow.rotation.x = activity === 'bag' ? 0.37 : activity === 'paper' ? -0.64 : -0.33;
     limb.arm.rotation.z = activity === 'bag' ? 0.31 : 0.48;
@@ -77,8 +80,8 @@ function handProp(model, activity) {
     prop.quaternion.multiply(model.getWorldQuaternion(orientation));
     if (activity === 'paper') {
       prop.rotateX(0.36);
-      if (!near) model.userData.rig.head.rotation.x += 0.31;
-    } else if (activity === 'bag') prop.rotateX(0.09 * Math.sin(t * 5));
+      model.userData.rig.head.rotation.x += 0.31 * (1 - attention);
+    } else if (activity === 'bag') prop.rotateX(0.04 * speed * Math.sin(distance * 2.6));
   };
 }
 
@@ -89,38 +92,27 @@ function passerby(g, values, i) {
   const model = person({ model: modelId, name, jacket, height: 2.92 + (i % 4) * 0.08 });
   g.scene.add(model);
   const hold = activity !== 'chat' && handProp(model, activity);
-  let progress = i ? i * 1.47 : 0;
-  const speed = 1.88 + (i % 3) * 0.19;
-  const duration = Math.hypot(dx, dz) / speed;
-  const stationary = !duration;
-  model.position.set(x, 0.297, z);
+  const advance = sidewalkWalk({
+    x,
+    z,
+    dx,
+    dz,
+    speed: 1.88 + (i % 3) * 0.19,
+    offset: i * 1.47,
+    restYaw: i === 7 ? 0 : Math.PI,
+  });
   const update = (dt, time, dialog = false) => {
-    const here = model.position;
     const p = g.avatar.position;
-    const distance = here.distanceToSquared(p);
-    const near = dialog || (!g.inCar() && distance < 22);
-    const walk = !near && !stationary && here.distanceToSquared(g.player.position) > 5.25 ** 2;
-    if (walk) progress += dt;
-    const leg = duration + 1.6;
-    const turn = progress % leg;
-    const reverse = Math.floor(progress / leg) % 2;
-    const u = duration ? Math.min(1, turn / duration) : 0;
-    const fraction = reverse ? 1 - u : u;
-    here.set(x + fraction * dx, 0.297, z + fraction * dz);
-    model.visible = distance < 85 * 85;
+    const step = advance(dt, g.inCar() ? null : p, g.player.position, dialog);
+    model.position.set(step.x, 0.297, step.z);
+    model.rotation.y = step.yaw;
+    model.visible = model.position.distanceToSquared(p) < 85 * 85;
     if (!model.visible) return;
-    const yaw = near
-      ? Math.atan2(p.x - here.x, p.z - here.z)
-      : stationary
-        ? i === 7
-          ? 0
-          : Math.PI
-        : Math.atan2(dx, dz) + (reverse + T.MathUtils.smoothstep(turn, duration, leg)) * Math.PI;
-    const angle = yaw - model.rotation.y;
-    model.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (dt ? 1 - Math.exp(-dt * 7) : 1);
+    const { travel, speed, rotation, stationary, near } = step;
     const talking = dialog || (stationary && !near && Math.sin(time * 1.51) * (i === 7 ? 1 : -1) > 0.2);
-    gait(model, time, walk && turn < duration, { talking, speed });
-    if (hold) hold(time, near);
+    gait(model, time, travel > 0, { talking, speed, travel, rotation });
+    model.userData.rig.head.rotation.y += step.glance;
+    if (hold) hold(step);
   };
   update(0, 0);
   return { id, name, model, update };
@@ -461,10 +453,13 @@ export function neighborhood(g, sites, room) {
         for (const set of venues.values()) set.sync();
       }
     },
-    animateConversation(dt) {
-      if (reduce.matches || !dialog.actor) return;
+    animateConversation(dt, target) {
+      if (reduce.matches) return;
+      const actor = target?.startsWith('guest:')
+        ? crowd.find((guest) => guest.id === target.slice(6))
+        : dialog.actor;
+      if (!actor) return;
       clock += dt;
-      const actor = dialog.actor;
       if (actor.update) actor.update(dt, clock, true);
       else {
         facing(actor, position);

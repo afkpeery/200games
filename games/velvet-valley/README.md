@@ -26,6 +26,10 @@ Los Angeles, 1977. Start on foot beside your Palomino coupe. Follow the gold mar
 
 On touchscreens, hold the direction buttons to move and drag the scene to look around. Combine a direction with **Run** or **Low** for faster movement or a low crouch. Tap **F** by the car. **Jump** becomes **Brake**, and **Lamps** becomes available.
 
+Walking now builds speed over the first step. Reverse direction to see the leading foot plant as you turn. The stride follows the distance you actually cover, so walking into a wall stops your steps. Pedestrians slow down before a turn or a conversation. Hold **Shift** for longer trips outdoors.
+
+Choose **Footsteps · On** in the pause menu to hear the difference between asphalt, concrete, wood, carpet and tile. Crouching softens your steps. This setting starts off, saves in your browser and works independently of the radio.
+
 Drag the portrait in the character editor to inspect your outfit. Skin tone and clothing update as you make a selection. **Save & Play** applies the changes to your character and the seated driver.
 
 ## Driving and exploration
@@ -62,7 +66,7 @@ Walk outside and open the journal to hail a cab to a tracked door or sidewalk le
 
 ## The Satin Room
 
-Choose **The Satin Room** on the title screen to start on Starlight’s second floor with your current character and progress. You can also enter from the street. The optional eight-chapter story follows a strip club’s expiring lease, a disputed film release and a vote over who will own the show. The three fictional adult performers wear opaque costumes with removable outer layers.
+Choose **The Satin Room** on the title screen to start on Starlight’s second floor with your current character and progress. You can also enter from the street. The optional eight-chapter story follows a strip club’s expiring lease, a disputed film release and a vote over who will own the show. The three fictional adult performers wear opaque stage costumes with removable capes. Ruby pairs a crimson corset with gold piping and feather fans. Pearl wears ivory with silver beading. Kit wears a sapphire halter with mirrored trim. Their gloves, stockings and moving fringe follow the choreography.
 
 1. Meet Sal Russo on 2F. Choose who hires you, then walk to the console in front of the stage.
 2. Book Ruby Vale (32), Pearl West (38) or Kit Lane (29). A guaranteed fee protects the artist’s income, a split pays a percentage of attendance, and a crew benefit sends $36 to the fund in place of your fee.
@@ -76,7 +80,7 @@ The **Career** tab lists decisions and progress through five levels. Coordinator
 
 Select **Graphics · High** on the title or pause screen to load higher-resolution textures. Use **Weather** to choose sunset, rain, fog or night. **Cycle** moves through them in six minutes of active play. The operating system’s reduced-motion preference freezes the cycle and disables the moving rain. Both settings are stored locally.
 
-The default **Auto** setting adapts pixel density and shadow quality to frame rate. High adds multisampled edges and shallow focus for upstairs conversations. Indoor shadows cover a tighter area than street shadows. The cast has moving eye reflections, skin roughness variation, hair detail, and independently timed breathing and gestures. The three stage routines use articulated shoulders, elbows, knees and feet. The costumes have procedural folds, which can occasionally intersect during turns. High also includes live planar reflections when surfaces are wet, depth-based ambient occlusion, screen-space diffuse light and atmospheric haze. It needs more GPU time and memory. Reflections sample flat ground. Indirect light and skin scattering are approximations. The game uses scanned surfaces, detailed MakeHuman character rigs, retargeted motion capture for walking and custom poses for other actions. See `THIRD-PARTY-NOTICES.txt` and `asset-register.csv` for credits.
+The default **Auto** setting adapts pixel density and shadow quality to frame rate. High adds multisampled edges and shallow focus for upstairs conversations. Indoor shadows cover a tighter area than street shadows. The cast has moving eye reflections, skin roughness variation, hair detail, and independently timed breathing and gestures. The three stage routines use articulated shoulders, elbows, knees and feet. The capes and fringe can occasionally brush through a raised knee on a sharp turn. High also includes live planar reflections when surfaces are wet, depth-based ambient occlusion, screen-space diffuse light and atmospheric haze. It needs more GPU time and memory. Reflections sample flat ground. Indirect light and skin scattering are approximations. The game uses scanned surfaces, detailed MakeHuman character rigs, retargeted motion capture for walking and custom poses for other actions. See `THIRD-PARTY-NOTICES.txt` and `asset-register.csv` for credits.
 
 ## Playing offline
 

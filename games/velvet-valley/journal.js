@@ -503,6 +503,7 @@ export function createJournal(g, levels, life, sites, inside, job) {
   function present(dt) {
     const show = stage.active;
     const motion = reduced.matches;
+    if (!motion && !inside() && talking?.startsWith('guest:')) life.animateConversation(dt, talking);
     levels.update(dt, {
       goal: goalId(),
       show: show && { ...show, reduced: motion },

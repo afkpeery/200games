@@ -109,8 +109,8 @@ function dance(actor, dt, clock, role, act, age, cue, reduced, managed, cueTime)
         : 0;
   const direction = pearl ? -1 : 1;
   anchor.rotation.y = -role * 0.23 + actor.pivot + direction * 2 * PI * spin;
-  // The weight shift and ankle placement use the same two-bone support solver
-  // as the street cast. Compress on the downbeat, lengthen into the arm sweep.
+  // Use the same recorded steps as the street cast, timed to the music.
+  // Compress on the downbeat, lengthen into the arm sweep.
   const step = traveling < 1 ? 0.93 : (pearl ? 0.39 : 0.57) * energy * (1 - 0.86 * applause);
   const pathLength = Math.hypot(dx, dz);
   actor.distance += pathLength > 0.001 ? pathLength * (dz < -abs(dx) ? -1 : 1) : dt * 1.21 * speed;

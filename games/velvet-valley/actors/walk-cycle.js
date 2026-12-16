@@ -38,7 +38,7 @@ const cycle = [
   [ 336, -213,    0,  330, -252,   74,  -28,   -4],
 ];
 
-function sample(phase, out) {
+export function sample(phase, out) {
   const time = ((phase % 1 + 1) % 1) * cycle.length;
   const i = Math.min(cycle.length-1,Math.floor(time));
   const a = cycle[i], b = cycle[(i + 1) % cycle.length];
@@ -49,7 +49,7 @@ function sample(phase, out) {
 // Each generated skeleton has its own proportions, heel height and shoe length.
 // Cast members who share a rig also share shoe geometry and rest-pose ankles.
 const supportCurves=new WeakMap();
-function legMetrics({hip,knee,foot,side}, shoe) {
+export function legMetrics({hip,knee,foot,side}, shoe) {
   const { x,y,z } = knee.position;
   const thighY = -(Math.cos(hip.rotation.z)*y + Math.sin(hip.rotation.z)*x);
   const calfY = -foot.position.y;
