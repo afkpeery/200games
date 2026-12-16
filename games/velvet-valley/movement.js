@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createStride, advanceStride } from './actors/stride.js';
 
 const { sin, cos, hypot, abs, exp, max, min, atan2 } = Math;
 const { clamp, damp } = T.MathUtils;
@@ -18,6 +19,7 @@ export function createMovement({
   room,
   locked,
   driving,
+  onFootfall,
 }) {
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let vx = 0,
@@ -33,6 +35,7 @@ export function createMovement({
     recenterDelay = 0,
     drag = null,
     snap = true;
+  let stride = createStride(avatar.userData.height);
   const test = new T.Vector3(),
     eye = new T.Vector3(),
     target = new T.Vector3();
@@ -41,17 +44,24 @@ export function createMovement({
     if (abs(p.x) + r > 309 || abs(p.z) + r > 309) return true;
     if (buildings.some((b) => abs(p.x - b.x) < b.w + r - 2 && abs(p.z - b.z) < b.d + r - 3)) return true;
     if (obstacles.some((o) => abs(p.x - o.x) < o.w + r && abs(p.z - o.z) < o.d + r)) return true;
-    if (npcs.some(({ model }) => hypot(p.x - model.position.x, p.z - model.position.z) < r + 0.48)) return true;
+    if (npcs.some(({ model }) => hypot(p.x - model.position.x, p.z - model.position.z) < r + 0.48))
+      return true;
     return !car && fleet.blocksWalk(p, r);
   }
-  function ground(p) {
+  function ground(p, approach = 0) {
     if (room().inside) return 100;
     let distance = Infinity;
     for (const r of roads) distance = min(distance, abs(p.x - r), abs(p.z - r));
-    return distance <= 10 ? 0.043 : distance <= 12 ? 0.297 : -0.093;
+    const surface = distance <= 10 ? 0.043 : distance <= 12 ? 0.297 : -0.093;
+    // Only a swinging shoe looks ahead. Collision, standing feet and the
+    // actor's center always use the sharp boundary of the actual curb.
+    if (!approach || surface === 0.297) return surface;
+    const gap = distance <= 10 ? 10 - distance : distance - 12;
+    return T.MathUtils.lerp(0.297, surface, T.MathUtils.smoothstep(gap, 0, approach));
   }
   function reset(heading = 0) {
     yaw = heading;
+    stride = createStride(avatar.userData.height);
     orbit = pitch = vx = vz = vy = crouch = lift = jumpRequested = recenterDelay = 0;
     drag = null;
     snap = true;
@@ -70,28 +80,64 @@ export function createMovement({
     const side = Number(!!keys.d) - Number(!!keys.a);
     const inside = room().inside;
     crouch = damp(crouch, Number(!!keys.x), 16, dt);
-    const speed = (keys.x ? 2.4 : inside ? 4.7 : keys.shift ? 10.65 : 5.35) / max(1, hypot(side, forward));
-    const accel = lift > 0 ? 4.5 : forward || side ? 13 : 20;
-    vx = damp(vx, (cos(yaw) * side - sin(yaw) * forward) * speed, accel, dt);
-    vz = damp(vz, (-sin(yaw) * side - cos(yaw) * forward) * speed, accel, dt);
     const p = avatar.position;
-    if (!blocked(test.copy(p).setX(p.x + vx * dt), 0.51)) p.x += vx * dt;
+    const startX = p.x,
+      startZ = p.z,
+      firstYaw = avatar.rotation.y;
+    const magnitude = hypot(side, forward);
+    const wishX = (cos(yaw) * side - sin(yaw) * forward) / max(1, magnitude);
+    const wishZ = (-sin(yaw) * side - cos(yaw) * forward) / max(1, magnitude);
+    const pace = keys.x ? 1.66 : inside ? 2.92 : keys.shift ? 10.65 : 3;
+    const speed = hypot(vx, vz);
+    const desired = magnitude ? atan2(wishX, wishZ) : turn ? yaw + Math.PI : firstYaw;
+    // A reversal plants the leading foot and turns the hips before pushing
+    // off. Cap the turn rate so a quick tap never spins the body in one frame.
+    const error = shortest(desired - firstYaw);
+    const rate = lift > 0 ? 5.8 : 10.4 - 2.3 * crouch;
+    const pivot = clamp(error * (1 - exp(-dt * 22)), -rate * dt, rate * dt);
+    avatar.rotation.y += pivot;
+    const alignment = cos(error - pivot);
+    const target = pace * T.MathUtils.smoothstep(alignment, -0.45, 0.92);
+    // Limit the whole acceleration vector, so a diagonal stride is the
+    // same length as a straight stride. Carry momentum across small turns.
+    const dx = wishX * target - vx,
+      dz = wishZ * target - vz;
+    const braking = vx * dx + vz * dz < 0;
+    const accel = lift > 0 ? 6 : braking ? 19 + 2.8 * speed : keys.shift && !inside ? 20 : 16;
+    const factor = min(1, (accel * dt) / max(0.00001, hypot(dx, dz)));
+    const oldX = vx,
+      oldZ = vz;
+    vx += dx * factor;
+    vz += dz * factor;
+    // Trapezoidal integration makes starts and stops agree across frame
+    // rates. Test each axis independently to slide cleanly along a wall.
+    const x = p.x + (oldX + vx) * 0.5 * dt,
+      z = p.z + (oldZ + vz) * 0.5 * dt;
+    if (!blocked(test.copy(p).setX(x), 0.51)) p.x = x;
     else vx = 0;
-    if (!blocked(test.copy(p).setZ(p.z + vz * dt), 0.51)) p.z += vz * dt;
+    if (!blocked(test.copy(p).setZ(z), 0.51)) p.z = z;
     else vz = 0;
-    const heading = hypot(vx, vz) > 0.22 ? atan2(vx, vz) : turn ? yaw + Math.PI : avatar.rotation.y;
-    avatar.rotation.y += shortest(heading - avatar.rotation.y) * (1 - exp(-dt * 16));
     if (jumpRequested > 0 && lift === 0 && !inside && !keys.x) {
       vy = 8.46;
       jumpRequested = 0;
     }
     jumpRequested = max(0, jumpRequested - dt);
     const feet = p.y - lift;
+    lift = max(0, lift + dt * (vy - 0.5 * dt * 23));
     vy -= dt * 23;
-    lift = max(0, lift + dt * vy);
     if (lift === 0) vy = 0;
     p.y = damp(feet, ground(p), 24, dt) + lift;
     if (!lift && abs(p.y - ground(p)) < 0.016) p.y = ground(p);
+    advanceStride(
+      stride,
+      dt,
+      hypot(p.x - startX, p.z - startZ),
+      hypot(vx, vz),
+      pivot,
+      crouch,
+      lift,
+      onFootfall,
+    );
   }
   function drive(dt) {
     const speed = fleet.drive(dt, keys, (p, r) => blocked(p, r, true));
@@ -192,7 +238,7 @@ export function createMovement({
       return yaw;
     },
     get pose() {
-      return { speed: hypot(vx, vz), jump: lift, crouch };
+      return { speed: hypot(vx, vz), jump: lift, crouch, stride, ground };
     },
   };
 }

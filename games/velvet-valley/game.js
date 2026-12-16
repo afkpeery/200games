@@ -6,6 +6,7 @@ import { projection } from './career.js';
 import { expand } from './expansion.js';
 import { enhance } from './visuals.js';
 import { valleyFleet } from './vehicles.js';
+import { createFootsteps } from './footsteps.js';
 import { createMovement } from './movement.js';
 import { createPortrait } from './portrait.js';
 const $ = (id) => document.getElementById(id);
@@ -314,6 +315,7 @@ if (renderer) {
     toastTimer = setTimeout(() => ($('toast').textContent = ''), 3500);
   }
   function start() {
+    if (stepsEnabled) startAudio();
     active = true;
     paused = false;
     $('menu').hidden = true;
@@ -327,6 +329,8 @@ if (renderer) {
   function pause() {
     if (!active || dialog || !edit.hidden) return;
     paused = !paused;
+    if (paused) footsteps.stop();
+    else if (stepsEnabled) startAudio();
     movement.clear();
     $('pausepanel').hidden = !paused;
     $('pause').textContent = paused ? 'RESUME' : 'PAUSE';
@@ -425,6 +429,7 @@ if (renderer) {
     if (e.repeat) return;
     if (e.code === 'Space') movement.jump();
     if (e.code === 'KeyQ') expansion.journal();
+    if (e.code === 'KeyM') expansion.invite();
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyF') toggleCar();
     if (e.code === 'KeyL') lamps();
@@ -466,14 +471,28 @@ if (renderer) {
   let audio = null,
     radio = false,
     tick = 0;
+  const footsteps = createFootsteps();
+  let stepsEnabled = false;
+  try {
+    stepsEnabled = localStorage.getItem('velvet-step-audio') === 'on';
+  } catch {
+    // Audio settings can also be used for a single session.
+  }
+  function startAudio() {
+    if (!globalThis.AudioContext) return;
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  }
   function radioToggle() {
     radio = !radio;
     $('sound').textContent = radio ? '♫ RADIO ON' : '♫ RADIO OFF';
-    if (!audio) audio = new AudioContext();
-    if (radio && audio.state === 'suspended') audio.resume();
+    if (radio) startAudio();
   }
   $('sound').onclick = radioToggle;
   const band = createBand();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) band.stop();
+  });
   function music(dt) {
     if (radio && audio && expansion.show) {
       band.update(audio, expansion.show);
@@ -763,6 +782,7 @@ if (renderer) {
   };
   const expansion = expand({
     savedCareer,
+    playerName: () => profile.name,
     cash: () => cash,
     bindCareer: (book) => {
       career = book;
@@ -820,6 +840,16 @@ if (renderer) {
     npcs: people,
     fleet,
     keys,
+    onFootfall(event) {
+      if (!stepsEnabled || audio?.state !== 'running' || inCar || locked()) return;
+      const floor = expansion.inside?.type;
+      const surface = floor
+        ? ({ club: 'carpet', motel: 'carpet', bank: 'tile' }[floor] ?? 'wood')
+        : movement.ground(avatar.position) > 0.2
+          ? 'sidewalk'
+          : 'street';
+      footsteps.strike(audio, { ...event, surface });
+    },
     room: () => expansion,
     locked,
     driving: () => inCar,
@@ -851,6 +881,26 @@ if (renderer) {
       redraw = true;
     },
   });
+  const stepSound = document.createElement('button');
+  stepSound.type = 'button';
+  stepSound.id = 'stepSound';
+  function showStepSetting() {
+    stepSound.setAttribute('aria-pressed', String(stepsEnabled));
+    stepSound.textContent = stepsEnabled ? 'Footsteps · On' : 'Footsteps · Off';
+  }
+  stepSound.onclick = () => {
+    stepsEnabled = !stepsEnabled;
+    if (stepsEnabled) startAudio();
+    else footsteps.stop();
+    showStepSetting();
+    try {
+      localStorage.setItem('velvet-step-audio', stepsEnabled ? 'on' : 'off');
+    } catch {
+      // Keep the session setting even with storage disabled.
+    }
+  };
+  showStepSetting();
+  if (globalThis.AudioContext) $('pausepanel').querySelector('.picture-controls')?.append(stepSound);
   let lastFrame = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function animate() {

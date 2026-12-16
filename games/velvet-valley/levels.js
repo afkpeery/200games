@@ -221,6 +221,12 @@ export function createLevels(g, groundRoom, sites) {
       floorMap(ctx, current.plan, focus.position || focus, g.angle(), goal);
       return true;
     },
+    nearbyDancer() {
+      return current?.revue?.nearby(g.avatar.position);
+    },
+    showRoom(visible) {
+      if (current) current.root.visible = visible;
+    },
     frameShow(camera) {
       if (!current?.revue) return false;
       const portrait = camera.aspect < 1;

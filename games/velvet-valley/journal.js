@@ -15,6 +15,7 @@ import { requests } from './valley-errands.js';
 import { contacts, locals } from './new-contacts.js';
 import { upstairs } from './floor-plans.js';
 import { createRoutes, meters } from './routes.js';
+import { createLounge } from './solo-lounge.js';
 import { createStage } from './stage-control.js';
 
 const cast = { ...clubCast, ...locals };
@@ -51,6 +52,20 @@ export function createJournal(g, levels, life, sites, inside, job) {
   panel.setAttribute('aria-labelledby', 'page-title');
   document.body.append(panel);
   const stage = createStage(g, career, { add, button, page, close }, next);
+  const lounge = createLounge(g, levels, { panel, page, add, button });
+  const atClub = () => inside()?.type === 'club' && levels.floor > 1 && !job();
+  function meet(id) {
+    if (!atClub()) return;
+    cutaway = true;
+    const near = routes.near();
+    lounge.meet(id || (artists[near] ? near : levels.nearbyDancer()) || 'ruby');
+  }
+  function invite() {
+    if (g.active() && !g.locked()) meet();
+  }
+  const entry = button('M  ·  Meet dancers', invite, '', null, 'meet', document.getElementById('directions'));
+  entry.id = 'meetDancers';
+  entry.hidden = true;
   let talking = null,
     cutaway = false;
   const tracked = () => stories.find((q) => q.id === career.state.tracked);
@@ -71,6 +86,7 @@ export function createJournal(g, levels, life, sites, inside, job) {
     return b;
   }
   function close() {
+    lounge.close();
     stage.clear();
     talking = null;
     if (panel.open) {
@@ -215,6 +231,13 @@ export function createJournal(g, levels, life, sites, inside, job) {
         }
       }
     } else if (tab === 'room') {
+      if (atClub()) button('Meet the dancers', () => meet(), 'Talk one on one or ask for a private dance.');
+      else
+        add(
+          'p',
+          'Meet the dancers one on one at Starlight. Press M in the Satin Room or the Green Room.',
+          'fine',
+        );
       add('small', s.shifts + ' SHOWS   /   $' + s.fund + ' IN THE CREW FUND', 'section');
       if (s.ending) {
         add('h3', s.ending.title + ' · ' + fates[s.ending.code].label);
@@ -377,6 +400,13 @@ export function createJournal(g, levels, life, sites, inside, job) {
     secondary(id);
   }
   function secondary(id) {
+    if (artists[id] && atClub()) {
+      button(
+        'Spend time with ' + artists[id].name.split(' ')[0],
+        () => meet(id),
+        'Talk one on one or ask for a private dance.',
+      ).dataset.private = id;
+    }
     if (id.includes(':'))
       button(
         'Other business',
@@ -437,6 +467,11 @@ export function createJournal(g, levels, life, sites, inside, job) {
   function interact() {
     const id = routes.near();
     if (!id) {
+      const dancer = levels.nearbyDancer();
+      if (dancer) {
+        meet(dancer);
+        return true;
+      }
       if (levels.floor > 1) {
         g.toast('Approach a name or a fixture on the map. Press E to interact.');
         return true;
@@ -482,9 +517,12 @@ export function createJournal(g, levels, life, sites, inside, job) {
     routes.update(title);
     const label = 'Q · JOURNAL    /    LV ' + (rankOf(career.state.xp) + 1);
     if (toggle.textContent !== label) toggle.textContent = label;
+    entry.hidden = !atClub();
     if (job()) return;
     const near = routes.near();
-    if (near === 'lift') g.prompt('E · Choose a floor');
+    const dancer = !near && levels.nearbyDancer();
+    if (dancer) g.prompt('E · Meet ' + artists[dancer].name);
+    else if (near === 'lift') g.prompt('E · Choose a floor');
     else if (levels.floor > 1) {
       g.prompt(near ? 'E · ' + speaker(near) : 'E · Interact near a name on the map');
     } else if (near && stories.some((q) => career.goal(q)?.target === near)) {
@@ -503,6 +541,8 @@ export function createJournal(g, levels, life, sites, inside, job) {
   function present(dt) {
     const show = stage.active;
     const motion = reduced.matches;
+    if (lounge.present(dt, motion)) return;
+    if (!motion && !inside() && talking?.startsWith('guest:')) life.animateConversation(dt, talking);
     levels.update(dt, {
       goal: goalId(),
       show: show && { ...show, reduced: motion },
@@ -545,11 +585,12 @@ export function createJournal(g, levels, life, sites, inside, job) {
     update,
     interact,
     present,
+    invite,
     goalId,
     useLift,
     mark: routes.mark,
     get show() {
-      return stage.active;
+      return lounge.show || stage.active;
     },
     begin() {
       if (!career.done(satin)) career.track('satin');

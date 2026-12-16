@@ -57,7 +57,7 @@ test('character accelerates, runs, crouches, jumps and stops at walls', () => {
   reset();
   keys.w = true;
   walk(60);
-  assert.ok(movement.pose.speed > 5 && movement.pose.speed < 6);
+  assert.ok(Math.abs(movement.pose.speed - 3) < 0.01);
   keys.shift = true;
   walk(60);
   assert.ok(movement.pose.speed > 10);
@@ -81,7 +81,7 @@ test('camera and player stay inside the room, including after a teleport', () =>
   assert.ok(camera.position.y > 100 && camera.position.z <= 12.2);
   movement.jump();
   keys.w = true;
-  walk(160);
+  walk(240);
   assert.equal(avatar.position.y, 100);
   assert.ok(avatar.position.z >= 1 && avatar.position.z < 1.1);
 });

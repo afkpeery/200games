@@ -1621,3 +1621,223 @@ body:has(#production[open]) :is(.mobile, #hud, header, #actionHud, #toast, #cros
     margin: 4px 0 6px;
   }
 }
+
+/* A guest can meet the performers without taking a shift at the console. */
+#meetDancers {
+  pointer-events: auto;
+  margin: 10px 0 1px;
+  background: #702136;
+  border: 1px solid #d9a16b;
+  padding: 9px 13px;
+  font: 650 12px/1.25 system-ui;
+  letter-spacing: .035em;
+  color: #ffe4b1;
+}
+#meetDancers:is(:hover,:focus-visible) {
+  color: #35111d;
+  background: #ffd293;
+}
+#production:is(.solo-talk,.solo-dance) {
+  --ink: var(--solo, #f8cc93);
+  border-color: #d0a071;
+  outline-offset: -6px;
+  background:
+    radial-gradient(ellipse 105% 95% at 3% 0,#662136ae,transparent),
+    linear-gradient(110deg,#2d101afc,#1c1016fa);
+}
+#production.solo-talk {
+  width: min(440px,45vw);
+  margin: auto 4vw auto auto;
+  padding: clamp(20px,2.35vw,32px);
+}
+#production.solo-talk::backdrop {
+  background: linear-gradient(90deg,transparent 28%,#13050d75);
+}
+#production .solo-cast, #production .requests, #production .solo-transport {
+  display:flex;
+  gap: 6px;
+}
+#production .solo-cast {
+  margin: 18px 0;
+  border-bottom: 1px solid #ffce9330;
+}
+#production button.pick {
+  text-align:center;
+  flex:1;
+  color:#e0c1b2;
+  letter-spacing:.04em;
+}
+#production button.pick[aria-pressed=true] {
+  color:var(--ink);
+  background:#ffd4ad0d;
+  border-bottom:2px solid;
+}
+#production.solo-talk h2 {
+  margin:0 0 6px;
+}
+#production .solo-credit {
+  font: bold 10px/1.3 system-ui;
+  letter-spacing:.18em;
+  color:var(--ink);
+  text-transform:uppercase;
+}
+#production .solo-line {
+  font: 19px/1.36 Georgia,serif;
+  margin: 14px 0;
+  min-height:4.08em;
+  overflow-wrap:anywhere;
+}
+#production button.question {
+  width:100%;
+  display:block;
+  border-top:1px solid #edcfa82b;
+  padding: 10px 4px;
+  color: #ffe8cc;
+}
+#production .question::before {
+  content:'›';
+  margin-right:10px;
+  font-size:17px;
+  color:var(--ink);
+}
+#production .requests {
+  margin-top:16px;
+}
+#production .request {
+  flex:1;
+  text-align:center;
+  border:1px solid #e6ac7877;
+  padding:12px 4px;
+}
+#production .request small {
+  margin:3px 0 0;
+  color:inherit;
+  font-family:Georgia,serif;
+  font-style:italic;
+  font-size:14px;
+}
+#production button[data-dance=signature], #production button.cheer {
+  color:#2c1019;
+  background:var(--ink);
+}
+#production.solo-dance {
+  width: min(92vw,545px);
+  margin:auto auto max(2.5dvh,env(safe-area-inset-bottom));
+  inset:auto 0 0;
+  padding: 15px 22px 18px;
+}
+#production.solo-dance::backdrop {
+  background:linear-gradient(0deg,#17081578,transparent 28%);
+}
+#production.solo-dance h2 {
+  font-size:clamp(21px,3.1vh,27px);
+  margin:2px 0 9px;
+}
+#production .solo-track {
+  height:2px;
+  margin-bottom:11px;
+  background:#fff0cc36;
+}
+#production .solo-track div {
+  height:100%;
+  background:var(--ink);
+  transform-origin:left;
+  transform:scaleX(0);
+}
+#production .solo-transport button {
+  flex:1 0 auto;
+  padding:8px;
+  border-color:#d2aa7459;
+  text-align:center;
+}
+/* Give applause the title line so the camera stays put when the performer reacts. */
+#production .response {
+  color: var(--ink);
+}
+#production h2:has(.response:not(:empty)) .song {
+  display: none;
+}
+#production:is(.solo-talk,.solo-dance) button:is(:hover,:focus-visible):enabled {
+  background:#93324b;
+  border-color:var(--ink);
+  color:white;
+}
+@media(max-width:780px) and (min-height:546px), (orientation:portrait) {
+  #production.solo-talk {
+    width:min(94vw,470px);
+    max-height:52dvh;
+    inset:auto 0 0;
+    margin:auto auto max(2dvh,env(safe-area-inset-bottom));
+    padding:16px 19px;
+  }
+  #production.solo-talk::backdrop {
+    background:linear-gradient(0deg,#1708158a,transparent 63%);
+  }
+  #production .solo-cast {
+    margin:10px 0;
+  }
+  #production.solo-talk h2 {
+    font-size:25px;
+    margin-bottom:0;
+  }
+  #production .solo-line {
+    font-size:16px;
+    margin:9px 0;
+    min-height:4.08em;
+  }
+  #production button.question {
+    padding:6px 2px;
+  }
+  #production .requests {
+    margin-top:9px;
+  }
+  #production button.request {
+    padding:8px 3px;
+  }
+}
+@media(max-width:570px),(max-height:545px) {
+  #meetDancers {
+    padding:8px 10px;
+    font-size:11px;
+    margin-top:6px;
+  }
+  #production:is(.solo-dance,.solo-talk) .exit {
+    top:5px;
+    right:8px;
+  }
+  #production.solo-dance {
+    width:min(96vw,530px);
+    padding:12px 14px 13px;
+  }
+  #production .solo-transport {
+    gap:4px;
+  }
+  #production .solo-transport button {
+    font-size:11px;
+    padding:6px 2px;
+  }
+}
+@media(max-width:360px),(max-height:545px) {
+  #production .kicker {
+    font-size:9px;
+    letter-spacing:.08em;
+  }
+  #production .solo-line {font-size:15px;min-height:0;}
+  #production .solo-transport {flex-wrap:wrap;}
+  #production .solo-cast, #production .requests {margin:8px 0 0;}
+}
+
+@media (orientation: landscape) and (max-height: 545px) {
+  #production.solo-talk {
+    max-height: 96dvh;
+    padding: 12px 16px;
+  }
+  #production.solo-talk h2 {
+    font-size: 24px;
+    margin-bottom: 2px;
+  }
+  #production .solo-cast { margin: 5px 0; }
+  #production .solo-line { margin: 6px 0; }
+  #production .requests { margin-top: 6px; }
+  #production button.question, #production button.request { padding: 5px 2px; }
+}
