@@ -1,0 +1,7 @@
+# The first bytes of a rig are JSON. The remainder is packed vertex data.
+*.rig binary
+*.hdr binary
+*.webp binary
+*.woff2 binary
+*.zip binary
+play.js -diff linguist-generated=true
