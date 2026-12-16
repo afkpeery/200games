@@ -28,7 +28,8 @@ void AValleyCity::StaffFloors()
         if (Person)
         {
             Person->SetRelativeRotation(FRotator(0,-90.*Valley::Lots[Address.Venue].Side,0));
-            if (auto* Model=Cast<UValleyResidentMesh>(Person)) Model->Dye(0,Suits[I]);
+            if (I>Satin::Kit)
+                if (auto* Model=Cast<UValleyResidentMesh>(Person)) Model->Dye(0,Suits[I]);
         }
         Residents.Add(Person);
     }
@@ -80,6 +81,7 @@ void AValleyCity::Lift(AValleyDriver* Lead,int32 Step)
     Lead->GetCharacterMovement()->StopMovementImmediately();
     const auto To=World(Satin::Landing(Inside,Next).At(),Satin::Base(Next)+111.);
     if (!Lead->TeleportTo(To,Facing)) { Show(TEXT("Step clear of the lift doors and try again.")); return; }
+    Lead->ResetMotion();
     if (auto* Controller=Lead->GetController()) Controller->SetControlRotation(Facing);
     Floor=Next;
     Nearby=-1;

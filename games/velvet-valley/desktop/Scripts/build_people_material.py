@@ -2,7 +2,7 @@
 import unreal
 
 
-def surface(name, skin=False):
+def surface(name, skin=False, stage=False):
     folder = "/Game/Materials"
     path = folder + "/" + name
     assets = unreal.EditorAssetLibrary
@@ -12,7 +12,7 @@ def surface(name, skin=False):
     material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         name, folder, unreal.Material, unreal.MaterialFactoryNew()
     )
-    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE if stage else unreal.BlendMode.BLEND_MASKED)
     material.set_editor_property("two_sided", True)
     material.set_editor_property("opacity_mask_clip_value", 0.33)
     edit = unreal.MaterialEditingLibrary
@@ -40,11 +40,27 @@ def surface(name, skin=False):
         scatter.set_editor_property("constant",unreal.LinearColor(.25,.073,.042,1))
         if not edit.connect_material_property(scatter,"",unreal.MaterialProperty.MP_SUBSURFACE_COLOR):
             raise RuntimeError("Cannot wire subsurface color")
-    for node, pin, prop in [
-        (product, "", unreal.MaterialProperty.MP_BASE_COLOR),
-        (texture, "A", unreal.MaterialProperty.MP_OPACITY_MASK),
-        (roughness, "", unreal.MaterialProperty.MP_ROUGHNESS),
-    ]:
+    outputs = [(product, "", unreal.MaterialProperty.MP_BASE_COLOR)]
+    if stage:
+        # Bright embroidery and sequins catch the moving spots. Keep the
+        # stocking fabric dark and opaque with a softer reflection.
+        def link(src, channel, dst, pin):
+            if not edit.connect_material_expressions(src, channel, dst, pin):
+                raise RuntimeError("Stage material connection failed for " + pin)
+
+        metal = edit.create_material_expression(material, unreal.MaterialExpressionMultiply, -215, 515)
+        metal.set_editor_property("const_b", .68)
+        link(texture, "G", metal, "A")
+        gloss = edit.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, 0, 340)
+        gloss.set_editor_property("const_b", .16)
+        link(roughness, "", gloss, "A")
+        link(texture, "G", gloss, "Alpha")
+        outputs.extend([(metal, "", unreal.MaterialProperty.MP_METALLIC),
+                        (gloss, "", unreal.MaterialProperty.MP_ROUGHNESS)])
+    else:
+        outputs.extend([(texture, "A", unreal.MaterialProperty.MP_OPACITY_MASK),
+                        (roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)])
+    for node, pin, prop in outputs:
         if not edit.connect_material_property(node, pin, prop):
             raise RuntimeError("Resident material connection failed for " + str(prop))
     edit.recompile_material(material)
@@ -56,3 +72,4 @@ def surface(name, skin=False):
 def build():
     surface("M_Resident")
     surface("M_Skin", skin=True)
+    surface("M_Satin", stage=True)

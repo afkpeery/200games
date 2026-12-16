@@ -1,4 +1,5 @@
 #include "Valley.h"
+#include "ValleyMovement.h"
 #include "ValleyPeople.h"
 #include "Script.h"
 #include "Camera/CameraComponent.h"
@@ -39,19 +40,19 @@ void AValleyMode::StartPlay()
     Super::StartPlay();
 }
 
-AValleyDriver::AValleyDriver()
+AValleyDriver::AValleyDriver(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer.SetDefaultSubobjectClass<UValleyMovement>(ACharacter::CharacterMovementComponentName))
 {
     PrimaryActorTick.bCanEverTick=true;
     GetCapsuleComponent()->InitCapsuleSize(36,90);
     bUseControllerRotationYaw=false;
     auto* Move=GetCharacterMovement();
-    Move->bOrientRotationToMovement=true;
-    Move->RotationRate=FRotator(0,680,0);
-    Move->MaxWalkSpeed=390;
-    Move->MaxWalkSpeedCrouched=165;
+    Move->bOrientRotationToMovement=false;
+    Move->MaxWalkSpeed=ValleyMotion::WalkSpeed;
+    Move->MaxWalkSpeedCrouched=ValleyMotion::LowSpeed;
     Move->GetNavAgentPropertiesRef().bCanCrouch=true;
-    Move->MaxAcceleration=2600;
-    Move->BrakingDecelerationWalking=2200;
+    Move->MaxAcceleration=1500;
+    Move->BrakingDecelerationWalking=935;
     Move->JumpZVelocity=486;
     Move->AirControl=.41;
     Boom=CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
@@ -102,6 +103,7 @@ void AValleyDriver::SetOutfit(const Valley::Story& Progress)
 
 void AValleyDriver::SetRiding(bool Value,FVector At)
 {
+    ResetMotion();
     bRiding=Value;
     bBraking=false;
     auto* Move=GetCharacterMovement();
@@ -118,6 +120,18 @@ void AValleyDriver::SetRiding(bool Value,FVector At)
     Boom->TargetArmLength=Value ? 826 : 420;
     Boom->TargetOffset.Z=Value ? 82 : 49;
     LookTimer=0;
+}
+
+void AValleyDriver::StopToFace(FVector Point)
+{
+    GetCharacterMovement()->StopMovementImmediately();
+    CastChecked<UValleyMovement>(GetCharacterMovement())->FacePoint(Point);
+}
+
+void AValleyDriver::ResetMotion()
+{
+    CastChecked<UValleyMovement>(GetCharacterMovement())->ResetPace();
+    if (Body) Body->ResetSteps();
 }
 
 void AValleyDriver::ReturnHome()
@@ -163,7 +177,7 @@ void AValleyDriver::Tick(float Seconds)
     else if (Body && !bRiding && !City->bMenu)
     {
         Body->SetRelativeLocation(FVector(0,0,-GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
-        Body->Animate(City->Time,City->Speaker>=0,GetVelocity().Size2D(),bIsCrouched,GetCharacterMovement()->IsFalling());
+        Body->Animate(City->Time,City->Speaker>=0,GetVelocity().Size2D(),bIsCrouched,GetCharacterMovement()->IsFalling(),true);
     }
     const float Goal=bRiding ? 80.f+FMath::Abs(static_cast<float>(City->Palomino.Speed))*.0022f : 77.f;
     Lens->SetFieldOfView(FMath::FInterpTo(Lens->FieldOfView,Goal,Seconds,3.f));
@@ -189,8 +203,8 @@ void AValleyDriver::PitchMouse(float V)
 {
     if (City && !City->Locked() && V!=0) { AddControllerPitchInput(V); LookTimer=1.6f; }
 }
-void AValleyDriver::Fast() { GetCharacterMovement()->MaxWalkSpeed=795; }
-void AValleyDriver::Slow() { GetCharacterMovement()->MaxWalkSpeed=390; }
+void AValleyDriver::Fast() { GetCharacterMovement()->MaxWalkSpeed=ValleyMotion::SprintSpeed; }
+void AValleyDriver::Slow() { GetCharacterMovement()->MaxWalkSpeed=ValleyMotion::WalkSpeed; }
 void AValleyDriver::Brake()
 {
     if (!City || City->Locked()) return;

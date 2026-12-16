@@ -2,6 +2,8 @@
 #include "Satin.h"
 
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -55,12 +57,15 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
     FMemoryReader Reader(Bytes, true);
     Reader.Seek(4);
     for (FVector& Pivot : Pivots) Pivot = ReadPoint(Reader);
+    bStageWardrobe=Id.StartsWith(TEXT("satin_"));
     Phase = float(GetTypeHash(Id) % 1024) * .006135923f;
     Parts.SetNum(PartCount);
     UMaterialInterface* Surface = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Game/Materials/M_Resident.M_Resident"));
     UMaterialInterface* SkinMaterial = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Game/Materials/M_Skin.M_Skin"));
+    UMaterialInterface* StageMaterial = bStageWardrobe ? LoadObject<UMaterialInterface>(
+        nullptr, TEXT("/Game/Materials/M_Satin.M_Satin")) : nullptr;
     // A first editor run can precede material generation. Keep the geometry visible.
     UMaterialInterface* VertexPreview = nullptr;
     const TArray<FProcMeshTangent> Tangents;
@@ -125,9 +130,12 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
         {
             if (UTexture2D* Map = LoadResidentTexture(this, Directory / MapName))
             {
-                UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Section==5 && SkinMaterial ? SkinMaterial : Surface, this);
+                UMaterialInterface* Base = Section==5 && SkinMaterial ? SkinMaterial :
+                                           Section<=1 && StageMaterial ? StageMaterial : Surface;
+                UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, this);
                 Instance->SetTextureParameterValue(TEXT("BaseMap"), Map);
-                Instance->SetScalarParameterValue(TEXT("SurfaceRoughness"), Roughness[Section]);
+                Instance->SetScalarParameterValue(TEXT("SurfaceRoughness"), bStageWardrobe && Section<=1 ?
+                    (Section==0 ? .37f : .42f) : Roughness[Section]);
                 SetMaterial(Section, Instance);
                 continue;
             }
@@ -139,6 +147,18 @@ bool UValleyResidentMesh::ReadResident(const FString& Id)
         }
         if (VertexPreview) SetMaterial(Section, VertexPreview);
     }
+    for (int Side=0;Side<2;++Side)
+    {
+        const FVector Ankle=Pivots[8+Side*6];
+        Outsoles[Side].Build([&](double Sin,double Cos)
+        {
+            double Depth=0.;
+            for (const FVector& V : Parts[1].RestPositions)
+                if ((V.Y>0.)==(Side!=0))
+                    Depth=FMath::Max(Depth,(Ankle.X-V.X)*Sin+(Ankle.Z-V.Z)*Cos);
+            return Depth;
+        });
+    }
     return !Reader.IsError() && Reader.AtEnd();
 }
 
@@ -148,80 +168,121 @@ void UValleyResidentMesh::Dye(int32 Section, FLinearColor Tone)
         Material->SetVectorParameterValue(TEXT("Tint"),Tone);
 }
 
-void UValleyResidentMesh::Animate(float Seconds, bool bTalking, float Speed, bool bCrouched, bool bAirborne)
+void UValleyResidentMesh::ResetSteps()
 {
-    if (ShowArtist != INDEX_NONE)
+    Gait.Reset();
+    LastUpdate=-1.f;
+    PelvisDrop=0.f;
+}
+
+void UValleyResidentMesh::Animate(float Seconds, bool bTalking, float Speed,
+                                  bool bCrouched, bool bAirborne, bool bPlayer)
+{
+    if (ShowArtist!=INDEX_NONE)
     {
-        if (ShowArtist == Satin::Ruby && bFansBuilt)
-            for (int32 I=0; I<3; ++I) SetMeshSectionVisible(PartCount+I, false);
-        ShowArtist = INDEX_NONE;
-        LastUpdate = Seconds - 1.f;
+        if (ShowArtist==Satin::Ruby && bFansBuilt)
+            for (int32 I=0;I<3;++I) SetMeshSectionVisible(PartCount+I,false);
+        ShowArtist=INDEX_NONE;
+        ResetSteps();
     }
-    const bool bWalking=Speed>3.f && !bAirborne;
-    const float Elapsed = Seconds - LastUpdate;
-    if (Elapsed >= 0.f && Elapsed < (bTalking || bWalking || bAirborne ? .024f : .09f)) return;
-    LastUpdate = Seconds;
-    TalkAmount = FMath::FInterpTo(TalkAmount, bTalking ? 1.f : 0.f, FMath::Abs(Elapsed), 8.f);
-    WalkAmount = FMath::FInterpTo(WalkAmount, bWalking ? 1.f : 0.f, FMath::Abs(Elapsed), 9.f);
-    const float Beat = Seconds + Phase;
-    const float Nod = TalkAmount * FMath::Sin(Beat * 5.1f);
-    const float BlendTime=FMath::Clamp(Elapsed,0.f,.1f);
-    Squat=FMath::FInterpTo(Squat,bCrouched ? 1.f : 0.f,BlendTime,13.f);
-    Flight=FMath::FInterpTo(Flight,bAirborne ? 1.f : 0.f,BlendTime,13.f);
-    const float Run=FMath::Clamp((Speed-165.f)/340.f,0.f,1.f);
-    // Use the traveled distance to drive heel strike. In a sprint the trailing
-    // leg lifts earlier, leaving a short flight phase between contacts.
-    Stride=FMath::Frac(Stride+BlendTime*FMath::Min(2.85f,Speed/(110.f+100.f*Run)));
-    const double Cycle=Stride;
-    const double Sway = FMath::Cos(2. * PI * Cycle);
-    const FVector Drop(0., 0., -WalkAmount * (1.5 + 5.7 * Sway * Sway) - 34.*Squat);
-    const FVector Breath(0., 0., .35 * FMath::Sin(Beat * 2.1f));
+    const float Elapsed=Seconds-LastUpdate;
+    const bool Busy=bTalking || Gait.Active() || Speed>3.f || bAirborne;
+    if (!bPlayer && Elapsed>=0.f && Elapsed<(Busy ? .016f : .085f)) return;
+    if (Elapsed==0.f) return;
+    LastUpdate=Seconds;
+    const FVector Root=GetComponentLocation();
+    const double Heading=GetComponentRotation().Yaw;
+    const ValleyMotion::XY At{Root.X,Root.Y};
+    const ValleyMotion::XY Rest[2]={{Pivots[8].X,Pivots[8].Y},{Pivots[14].X,Pivots[14].Y}};
+    const auto& Pose=Gait.Update(Elapsed,At,Heading,Rest,(Pivots[6].Z-Pivots[8].Z)/83.,bCrouched,bAirborne);
+    const double Delta=FMath::Clamp<double>(Elapsed,.0001,.125);
+    // Extend the legs on descent, before restoring ground contact.
+    const double TuckWeight=bAirborne ? Pose.Flight*ValleyMotion::Smooth((GetOwner()->GetVelocity().Z+410.)/350.) : 0.;
+    TalkAmount=ValleyMotion::Follow(TalkAmount,bTalking ? 1. : 0.,9.,Delta);
+    const float Beat=Seconds+Phase;
+    const float Nod=TalkAmount*FMath::Sin(Beat*5.1f);
+    const FVector Breath(0.,0.,.35*FMath::Sin(Beat*2.1f));
+
     FTransform Bones[15];
-    auto Joint = [&](int32 Index, const FVector& NewPivot, const FQuat& Rotation)
+    auto Joint=[&](int32 Index,const FVector& Pivot,const FQuat& Rotation)
     {
-        Bones[Index] = FTransform(Rotation, NewPivot - Rotation.RotateVector(Pivots[Index]));
+        Bones[Index]=FTransform(Rotation,Pivot-Rotation.RotateVector(Pivots[Index]));
     };
-    Joint(0, Pivots[0] + Drop, FQuat::Identity);
-    Joint(1, Pivots[1] + Drop + Breath, FRotator(-15.*Squat-8.*Run, -5. * Sway * WalkAmount, 0.).Quaternion());
-    Joint(2, Bones[1].TransformPosition(Pivots[2]), FRotator(
-        1.4f * FMath::Sin(Beat * 1.8f) + Nod * 4.f,
-        (1.f - TalkAmount) * 11.f * FMath::Sin(Beat * .65f), 1.f).Quaternion());
-
-    for (int32 Side = 0; Side < 2; ++Side)
+    const FQuat Pelvis=FRotator(0.,-Pose.Twist,0.).Quaternion();
+    const FVector Shift(-6.*Pose.Crouch,Pose.Sway,0.);
+    FVector Targets[2];
+    FQuat Soles[2];
+    double Required=0.;
+    for (int Side=0;Side<2;++Side)
     {
-        const int32 Arm = 3 + Side * 6;
-        const double Swing = (Side ? 1. : -1.) * (23.+24.*Run) * Sway * WalkAmount;
-        Joint(Arm, Bones[1].TransformPosition(Pivots[Arm]), FRotator(Swing, 0., 0.).Quaternion());
-        const double Lift = Side ? 0. : TalkAmount * (44. + 12. * FMath::Sin(Beat * 3.1f));
-        Joint(Arm+1, Bones[Arm].TransformPosition(Pivots[Arm+1]),
-            FRotator(Swing + Lift + Run*47. + Flight*32., 0., 0.).Quaternion());
-        Bones[Arm+2] = Bones[Arm+1];
-
-        // Plant for half a stride, then swing forward with a smooth toe lift.
-        const double T = FMath::Frac(Cycle + Side * .5);
-        const double U = FMath::Max(0., T * 2. - 1.);
-        const double Offset = T <= .5 ? .5 - 2. * T : U*U*(3. - 2.*U) + U*(1.-U)*(2.*U-1.) - .5;
-        const double Height = FMath::Sin(PI * U);
-        const int32 Hip = Arm + 3;
-        const FVector Start = Pivots[Hip] + Drop;
-        const FVector Goal = Pivots[Hip+2] +
-            FVector((55.+17.*Run) * Offset, 0., (11.+13.*Run)*Height*Height + Run*6.)*WalkAmount +
-            FVector(Side ? 12. : -9.,0.,Side ? 31. : 21.)*Flight;
-        const FVector Thigh = Pivots[Hip+1] - Pivots[Hip];
-        const FVector Calf = Pivots[Hip+2] - Pivots[Hip+1];
-        auto Length = [](const FVector& V) { return FMath::Sqrt(V.X*V.X + V.Z*V.Z); };
-        auto Angle = [](const FVector& V) { return FMath::Atan2(V.X, -V.Z); };
-        const double A = Length(Thigh), B = Length(Calf), D = Length(Goal - Start);
-        const double Toward = Angle(Goal - Start);
-        const double Bend = FMath::Acos(FMath::Clamp((D*D+A*A-B*B)/(2.*D*A), -1., 1.));
-        const double Shin = FMath::Acos(FMath::Clamp((D*D+B*B-A*A)/(2.*D*B), -1., 1.));
-        const FQuat Upper = FRotator(FMath::RadiansToDegrees(Toward + Bend - Angle(Thigh)), 0., 0.).Quaternion();
-        const FQuat Lower = FRotator(FMath::RadiansToDegrees(Toward - Shin - Angle(Calf)), 0., 0.).Quaternion();
-        Joint(Hip, Start, Upper);
-        Joint(Hip+1, Start + Upper.RotateVector(Thigh), Lower);
-        Joint(Hip+2, Goal, FQuat::Identity);
+        const int Hip=6+Side*6;
+        const auto& Foot=Pose.Shoes[Side];
+        const auto Roll=Outsoles[Side].At(Foot.Pitch);
+        const auto Offset=(Foot.Anchor-At+ValleyMotion::XY{Roll.Forward,0.}.Rotate(Foot.Yaw)).Rotate(-Heading);
+        double Ground=0.;
+        if (bPlayer && !bAirborne)
+        {
+            const FVector Probe(Foot.Anchor.X,Foot.Anchor.Y,Root.Z);
+            FHitResult Surface;
+            FCollisionQueryParams Query;
+            Query.AddIgnoredActor(GetOwner());
+            if (GetWorld()->LineTraceSingleByChannel(Surface,Probe+FVector(0.,0.,37.),
+                Probe-FVector(0.,0.,45.),ECC_Visibility,Query) && Surface.ImpactNormal.Z>.62)
+            {
+                Ground=FMath::Clamp(Surface.ImpactPoint.Z-Root.Z,-37.,33.);
+            }
+        }
+        const FVector Contact(Offset.X,Offset.Y,Ground+Foot.Lift+Roll.Height);
+        const FVector Tuck=Pivots[Hip+2]+FVector(Side ? 12. : -9.,0.,Side ? 31. : 21.);
+        Targets[Side]=Contact+(Tuck-Contact)*TuckWeight;
+        Soles[Side]=FRotator(Foot.Pitch-TuckWeight*12.,ValleyMotion::Wrap(Foot.Yaw-Heading),0.).Quaternion();
+        const FVector Pivot=Pivots[0]+Shift+Pelvis.RotateVector(Pivots[Hip]-Pivots[0]);
+        const double Reach=(Pivots[Hip+1]-Pivots[Hip]).Size()+(Pivots[Hip+2]-Pivots[Hip+1]).Size();
+        Required=FMath::Max(Required,ValleyMotion::RequiredDrop(Reach,
+            (Pivot-Targets[Side]).SizeSquared2D(),Pivot.Z,Targets[Side].Z));
     }
 
+    // Allow the pelvis to yield on a curb or a long step. Recovery is slower
+    // than compression, so the planted ankle never has to chase the hips.
+    const double Goal=FMath::Max(Required,Pose.Bob+34.*Pose.Crouch);
+    PelvisDrop=FMath::Clamp(FMath::Max(Required,ValleyMotion::Follow(PelvisDrop,Goal,17.,Delta)),0.,44.);
+    Joint(0,Pivots[0]+Shift-FVector(0.,0.,PelvisDrop),Pelvis);
+    Joint(1,Bones[0].TransformPosition(Pivots[1])+Breath,
+          FRotator(Pose.Lean-15.*Pose.Crouch,Pose.Twist+Pose.Look*.33,Pose.Bank).Quaternion());
+    Joint(2,Bones[1].TransformPosition(Pivots[2]),FRotator(
+          1.4f*FMath::Sin(Beat*1.8f)+Nod*4.f,
+          Pose.Look+(1.f-TalkAmount)*(1.-Pose.Activity)*9.*FMath::Sin(Beat*.65f),Pose.Bank*.41).Quaternion());
+
+    for (int Side=0;Side<2;++Side)
+    {
+        const int Arm=3+Side*6;
+        const double Swing=(Side ? 1. : -1.)*Pose.Arm;
+        const double Forearm=Pose.Run*43.+Pose.Flight*32.+(Side ? 0. : TalkAmount*(44.+12.*FMath::Sin(Beat*3.1f)));
+        Joint(Arm,Bones[1].TransformPosition(Pivots[Arm]),
+              FRotator(Swing,Pose.Twist,Pose.Bank*.6).Quaternion());
+        Joint(Arm+1,Bones[Arm].TransformPosition(Pivots[Arm+1]),
+              FRotator(Swing+Forearm,Pose.Twist,Pose.Bank*.6).Quaternion());
+        Bones[Arm+2]=Bones[Arm+1];
+
+        // Solve in the three-dimensional plane through the hip, ankle and
+        // forward knee pole. The ankle has its own independent foot rotation.
+        const int Hip=Arm+3;
+        const FVector Start=Bones[0].TransformPosition(Pivots[Hip]);
+        const FVector Thigh=Pivots[Hip+1]-Pivots[Hip];
+        const FVector Shin=Pivots[Hip+2]-Pivots[Hip+1];
+        const double A=Thigh.Size(),B=Shin.Size();
+        const FVector Toward=Targets[Side]-Start;
+        const double D=FMath::Clamp(Toward.Size(),FMath::Abs(A-B)+.01,A+B-.01);
+        const FVector Axis=Toward.GetSafeNormal();
+        const FVector Pole(1.,Side ? .09 : -.09,0.);
+        const FVector Across=(Pole-Axis*FVector::DotProduct(Pole,Axis)).GetSafeNormal();
+        const double Along=(D*D+A*A-B*B)/(2.*D);
+        const FVector Knee=Axis*Along+Across*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
+        const FVector End=Axis*D;
+        Joint(Hip,Start,FQuat::FindBetweenNormals(Thigh.GetSafeNormal(),Knee.GetSafeNormal()));
+        Joint(Hip+1,Start+Knee,FQuat::FindBetweenNormals(Shin.GetSafeNormal(),(End-Knee).GetSafeNormal()));
+        Joint(Hip+2,Start+End,Soles[Side]);
+    }
     SkinPose(Bones);
 }
 
@@ -233,7 +294,7 @@ void UValleyResidentMesh::SkinPose(const FTransform* Bones)
     for (int32 S = 0; S < Parts.Num(); ++S)
     {
         FValleyBodyPart& Part = Parts[S];
-        const bool bGrip = (ShowArtist == Satin::Ruby || ShowArtist == Satin::Kit) && S == 5;
+        const bool bGrip = (ShowArtist == Satin::Ruby || ShowArtist == Satin::Kit) && S == (bStageWardrobe ? 0 : 5);
         const auto& Positions = bGrip ? GripPositions : Part.RestPositions;
         const auto& Normals = bGrip ? GripNormals : Part.RestNormals;
         for (int32 I = 0; I < Part.RestPositions.Num(); ++I)
@@ -247,6 +308,15 @@ void UValleyResidentMesh::SkinPose(const FTransform* Bones)
                 const FTransform& Bone = Bones[Skin.Joints[K]];
                 Position += Bone.TransformPosition(Positions[I]) * Weight;
                 Normal += Bone.TransformVectorNoScale(Normals[I]) * Weight;
+            }
+            if (S==1 && ShowArtist==INDEX_NONE)
+            {
+                // Preserve the shape of rigid soles. Blend back to the original
+                // calf weights above the ankle for soft boot uppers.
+                const int32 Ankle=Positions[I].Y>0. ? 14 : 8;
+                const double Rigid=ValleyMotion::Smooth((Pivots[Ankle].Z+5.-Positions[I].Z)/6.);
+                Position+=(Bones[Ankle].TransformPosition(Positions[I])-Position)*Rigid;
+                Normal+=(Bones[Ankle].TransformVectorNoScale(Normals[I])-Normal)*Rigid;
             }
             // The formal skirt spans both legs. Let the hem drape across
             // the thighs during kicks instead of following one knee at a time.
@@ -400,11 +470,12 @@ void UValleyResidentMesh::PrepareHands()
 {
     // The lightweight skeleton ends at the wrist. Pre-bend the fingers in
     // wrist space once per act, leaving the shared skin and clothing untouched.
-    GripPositions = Parts[5].RestPositions;
-    GripNormals = Parts[5].RestNormals;
+    const FValleyBodyPart& Hands = Parts[bStageWardrobe ? 0 : 5];
+    GripPositions = Hands.RestPositions;
+    GripNormals = Hands.RestNormals;
     for (int32 I=0; I<GripPositions.Num(); ++I)
     {
-        const auto& Weights = Parts[5].Skin[I];
+        const auto& Weights = Hands.Skin[I];
         for (int32 K=0; K<4; ++K)
         {
             const int32 Hand = Weights.Joints[K];
@@ -542,7 +613,8 @@ void UValleyResidentMesh::Perform(float Seconds, int32 Artist, float Energy)
         ShowArtist = Artist;
         ShowEnergy = TargetEnergy;
         if (Artist == Satin::Ruby || Artist == Satin::Kit) PrepareHands();
-        WalkAmount = TalkAmount = Flight = Squat = 0.f;
+        TalkAmount=0.f;
+        Gait.Reset();
     }
     else
     {

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
+#include "Locomotion.h"
 #include "ValleyPeople.generated.h"
 
 struct FValleyInfluence
@@ -36,7 +37,8 @@ class UValleyResidentMesh final : public UProceduralMeshComponent
 public:
     explicit UValleyResidentMesh(const FObjectInitializer& ObjectInitializer);
     bool ReadResident(const FString& Id);
-    void Animate(float Seconds, bool bTalking, float Speed, bool bCrouched=false, bool bAirborne=false);
+    void Animate(float Seconds, bool bTalking, float Speed, bool bCrouched=false, bool bAirborne=false, bool bPlayer=false);
+    void ResetSteps();
     void Perform(float Seconds, int32 Artist, float Energy);
     void Dye(int32 Section, FLinearColor Tone);
 
@@ -52,15 +54,15 @@ private:
     float ShowEnergy = 0.f;
     bool bFansBuilt = false;
     bool bSkirt = false;
+    bool bStageWardrobe = false;
+    ValleyMotion::Steps Gait;
+    ValleyMotion::Sole Outsoles[2];
+    float PelvisDrop=0.f;
     FVector Pivots[15];
     TArray<FValleyBodyPart> Parts;
     float Phase = 0.f;
     float LastUpdate = -1.f;
     float TalkAmount = 0.f;
-    float WalkAmount = 0.f;
-    float Squat = 0.f;
-    float Flight = 0.f;
-    float Stride = 0.f;
 };
 
 namespace ValleyPeople

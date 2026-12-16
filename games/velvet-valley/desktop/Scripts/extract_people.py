@@ -115,7 +115,7 @@ def bake(archive, name, converted):
 
 
 def verify():
-    """Round-trip the actual packed files, including reach throughout a 115 cm/s stride."""
+    """Check the original packed clothing and skeletons. Tests/locomotion.cpp exercises the live gait."""
     mapped = set()
     total = 0
     for name in HEIGHTS:
@@ -145,19 +145,10 @@ def verify():
             total += size//3
         assert np.all(weights > 0), (name, weights)
         assert not src.read()
-        phase = np.arange(128) / 128.
-        u = np.maximum(0., 2*phase-1.)
-        dx = 55*np.where(phase <= .5, .5-2*phase, u*u*(3-2*u)+u*(1-u)*(2*u-1)-.5)
-        dz = 11*np.sin(np.pi*u)**2
-        assert np.allclose(np.diff(dx[:65])*128*115/110, -115)
-        assert np.allclose(dz[:65], 0.)
-        for i in [6,12]:
-            hip, knee, ankle = pivots[i:i+3][:,[0,2]]
-            a, b = np.linalg.norm(knee-hip), np.linalg.norm(ankle-knee)
-            pelvis_drop = 1.5 + 5.7*np.cos(phase*2*np.pi)**2
-            reach = np.hypot(dx+ankle[0]-hip[0],dz+ankle[1]-hip[1]+pelvis_drop)
-            assert reach.min() > abs(a-b) and reach.max() < a+b, name
-    print(f"Verified {len(HEIGHTS)} rigs, {total} triangles, {len(mapped)} maps and 128 gait phases per leg.")
+        for i in (6,12):
+            lengths = np.linalg.norm(np.diff(pivots[i:i+3],axis=0),axis=1)
+            assert np.all((32 < lengths) & (lengths < 53)), name
+    print(f"Verified {len(HEIGHTS)} original rigs, {total} triangles and {len(mapped)} maps.")
 
 
 if __name__ == "__main__":

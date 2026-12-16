@@ -17,6 +17,8 @@ The desktop project uses 1K PNG color, DirectX normal and roughness maps. The co
 
 The [MakeHuman Community base data](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) and [CC0 system asset pack](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) include the base mesh, morphs, rig weights, clothing, footwear, hair, eyebrows, eyes and skin maps. Contributors include Data Collection AB, Joel Palmius, Jonas Hauquier and Manuel Bastioni. The clothed figures were fitted and triangulated, then converted to MRP2 mesh streams with up to four weighted joints per vertex. Textures are encoded as PNG or JPEG. Only the CC0 data is included.
 
+The three Satin Room stage variants use the bundled founder, edie and nia joint frames and selected head and hand data. The costumes, boots and opaque RGB atlases are generated locally by `Scripts/stage_wardrobe.py`. The stages share hair and face textures with the corresponding original rigs.
+
 ## Recreating the source assets
 
 The [pinned Aftermarket source archive](https://github.com/afkpeery/200games/blob/eaf6fdf78c1e44fce84485c9923fae7301e22365/games/aftermarket/aftermarket-source.zip) contains the processed CC0 data. To recreate the included files, run the commands below with Python 3, NumPy and Pillow with WebP support. Adjust the archive path if necessary.
@@ -24,6 +26,7 @@ The [pinned Aftermarket source archive](https://github.com/afkpeery/200games/blo
 ```sh
 python3 Scripts/extract_people.py --archive /path/to/aftermarket-source.zip
 python3 Scripts/extract_scans.py /path/to/aftermarket-source.zip
+python3 Scripts/stage_wardrobe.py
 ```
 
 The standard game build uses the checked-in results. Unreal Engine and its basic meshes ship separately under Epic's license.

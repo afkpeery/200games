@@ -136,8 +136,9 @@ void AValleyCity::AnimatePeople(float Seconds,FVector Viewer)
         if (Person->IsVisible()!=Visible) Person->SetVisibility(Visible);
         if (!Visible) return;
         if (D<660.*660. && !Walking) Yaw=(Viewer-At).Rotation().Yaw;
-        Person->SetRelativeRotation(FMath::RInterpTo(Person->GetRelativeRotation(),FRotator(0,Yaw,0),Seconds,5.f));
-        if (D<4700.*4700.) ValleyPeople::Pose(Person,Time,Talking,Walking);
+        const FRotator Desired(0,Yaw,0);
+        Person->SetRelativeRotation(Walking ? Desired : FMath::RInterpTo(Person->GetRelativeRotation(),Desired,Seconds,5.f));
+        if (Walking || D<4700.*4700.) ValleyPeople::Pose(Person,Time,Talking,Walking);
     };
     UpdateStaff(Seconds,Viewer);
     for (int32 I=0;I<Satin::FirstResident;++I)
@@ -147,10 +148,10 @@ void AValleyCity::AnimatePeople(float Seconds,FVector Viewer)
     }
     for (auto& Walker : Extras)
     {
-        const double Walk=std::fmod(Time*115.+Walker.Phase*300.,7600.);
-        const FVector At=Walker.Origin+FVector(1900.-std::abs(Walk-3800.),0,0);
+        const auto Walk=ValleyMotion::Patrol::Sample(Time+Walker.Phase*300./ValleyMotion::Patrol::Speed);
+        const FVector At=Walker.Origin+FVector(Walk.Position,0,0);
         Walker.Root->SetRelativeLocation(At);
-        Face(Walker.Root,At,Walk<3800. ? 0. : 180.,false,true);
+        Face(Walker.Root,At,Walk.Yaw,false,true);
     }
 }
 
@@ -279,9 +280,7 @@ void AValleyCity::Interact(AValleyDriver* Lead)
     Speaker=Nearby;
     bChapter=Speaker==Progress.Contact();
     bAdvice=false;
-    Lead->GetCharacterMovement()->StopMovementImmediately();
-    const auto Direction=World(PersonLocation(Speaker))-Lead->GetActorLocation();
-    Lead->SetActorRotation(FRotator(0,Direction.Rotation().Yaw,0));
+    Lead->StopToFace(World(PersonLocation(Speaker)));
 }
 
 void AValleyCity::FinishConversation()
@@ -312,6 +311,7 @@ void AValleyCity::Door(AValleyDriver* Lead)
     Lead->GetCharacterMovement()->StopMovementImmediately();
     if (Lead->TeleportTo(Local(I,0,Inside>=0 ? -197 : 220,111),Facing))
     {
+        Lead->ResetMotion();
         if (auto* Controller=Lead->GetController()) Controller->SetControlRotation(Facing);
         Inside=Valley::Interior(ToPoint(Lead->GetActorLocation()));
         Nearby=-1;

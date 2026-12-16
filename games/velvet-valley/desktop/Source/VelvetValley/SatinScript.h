@@ -12,11 +12,11 @@ struct Professional
     const TCHAR* Terms;
 };
 inline constexpr Professional Cast[Count]={
-    {TEXT("Ruby Vale"),TEXT("32    /    Fan dance    /    Independent contractor"),TEXT("founder"),
+    {TEXT("Ruby Vale"),TEXT("32    /    Fan dance    /    Independent contractor"),TEXT("satin_ruby"),
      TEXT("My fans took six months to build. A booking covers tonight's set. Anyone putting it on film needs a separate agreement.")},
-    {TEXT("Pearl West"),TEXT("38    /    Jazz    /    Independent contractor"),TEXT("edie"),
+    {TEXT("Pearl West"),TEXT("38    /    Jazz    /    Independent contractor"),TEXT("satin_pearl"),
      TEXT("I pay the musicians out of my guarantee. Put their names on every cue sheet and leave room for a live ending.")},
-    {TEXT("Kit Lane"),TEXT("29    /    Disco    /    Independent contractor"),TEXT("nia"),
+    {TEXT("Kit Lane"),TEXT("29    /    Disco    /    Independent contractor"),TEXT("satin_kit"),
      TEXT("I choreograph every number. My name stays on the bill and the steps stay mine. I approve the cut before a reel leaves here.")},
     {TEXT("Sal Russo"),TEXT("Club booker"),TEXT("shark"),
      TEXT("The artists set their own guarantees. Make a booking with one of them and run the lights from the console by the entrance.")},

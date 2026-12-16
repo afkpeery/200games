@@ -50,7 +50,9 @@ class AValleyDriver : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AValleyDriver();
+    explicit AValleyDriver(const FObjectInitializer& ObjectInitializer);
+    void StopToFace(FVector Point);
+    void ResetMotion();
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void Tick(float Seconds) override;
     void SetOutfit(const Valley::Story& Progress);

@@ -29,8 +29,9 @@ for script in (ROOT/"Scripts").glob("*.py"):
     compile(script.read_text(),str(script),"exec")
 subprocess.run([sys.executable, str(ROOT/"Scripts/extract_people.py"),"--check"],check=True)
 subprocess.run([sys.executable,str(ROOT/"Tests/performers.py")],check=True)
+subprocess.run([sys.executable,str(ROOT/"Tests/wardrobe.py")],check=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for suite in ("story","satin"):
+    for suite in ("story","satin","locomotion"):
         executable=str(Path(tmp)/suite)
         subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-pedantic",str(ROOT/"Tests"/(suite+".cpp")),"-o",executable],check=True)
         subprocess.run([executable],check=True)

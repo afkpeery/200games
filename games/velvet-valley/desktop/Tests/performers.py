@@ -10,7 +10,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 PEOPLE = ROOT / "Content/Valley/People"
-SHOWS = [("Ruby", "founder", 96), ("Pearl", "edie", 116), ("Kit", "nia", 124)]
+SHOWS = [("Ruby", "satin_ruby", 96), ("Pearl", "satin_pearl", 116), ("Kit", "satin_kit", 124)]
 
 
 def sample():
