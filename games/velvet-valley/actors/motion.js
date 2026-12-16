@@ -1,8 +1,11 @@
+import { portraitLight } from './portrait-light.js';
 import { wardrobe } from './outfit.js';
 import * as T from 'three';
 import { makeRig } from './rig.js';
 import { walkCycle } from './walk-cycle.js';
 import { files } from './assets.js';
+
+const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 const cast = {
   'FRANKIE BELL': 'banker',
@@ -21,6 +24,7 @@ export function makePerson(profile, defaultHeight) {
   const group = new T.Group();
   const height = profile.height || defaultHeight;
   const rig = makeRig(group, id, height);
+  portraitLight(rig, id);
   group.name = profile.name || id;
   group.userData = {
     rig,
@@ -32,6 +36,10 @@ export function makePerson(profile, defaultHeight) {
     phase: 0,
     hipY: rig.top.parent.position.y,
     clock: null,
+    walking: 0,
+    speaking: 0,
+    // Give recurring actors independent breathing and blink cycles.
+    offset: ([...group.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % 601) * 0.081,
   };
   customizeAvatar(group, profile);
   return group;
@@ -78,11 +86,20 @@ export function pose(group, time, phase, walk, run, jump, crouch, slide, driving
   const scale = data.hipY;
   pelvis.position.y = T.MathUtils.lerp(pelvis.position.y, scale * (0.915 + 0.133 * lift * lift), run);
   pelvis.position.y -= scale * (slide * 0.88 + driving * 0.44);
-  top.rotation.x = 0.012 * Math.sin(time * 1.7) + 0.27 * run + 0.34 * crouch + 0.12 * jump - 0.8 * slide;
-  top.rotation.y += Math.sin(phase) * 0.149 * run + (talking ? 0.08 * Math.sin(time * 1.9) : 0);
-  top.rotation.z += Math.cos(phase) * 0.04 * run;
-  head.rotation.x = -top.rotation.x * 0.65 + 0.04 * Math.sin(time * 2.4);
-  head.rotation.y = -top.rotation.y * 0.4 + (1 - walk) * 0.05 * Math.cos(time);
+  // Walking and limb support stay tied to distance. Breathing, gaze shifts
+  // and emphasis during conversation use an independent, slower clock.
+  const still = !time || reduced?.matches;
+  const t = still ? 0 : time + data.offset;
+  const rest = still ? 0 : (1 - walk) * (1 - driving) * (1 - jump);
+  const breathing = Math.sin(t * 1.63 + 0.17 * Math.sin(t * 0.77));
+  const gesture = rest * data.speaking;
+  const accent = Math.max(0, Math.sin(t * 2.65 + 0.36 * Math.cos(t))) ** 2;
+  top.rotation.x = 0.012 * breathing + 0.27 * run + 0.34 * crouch + 0.12 * jump - 0.8 * slide;
+  top.rotation.y += Math.sin(phase) * 0.149 * run + gesture * 0.065 * Math.sin(t * 1.9);
+  top.rotation.z += Math.cos(phase) * 0.04 * run + rest * 0.013 * Math.sin(t * 0.92);
+  head.rotation.x = -top.rotation.x * 0.65 + 0.025 * Math.sin(t * 2.02) + gesture * 0.061 * accent;
+  head.rotation.y = -top.rotation.y * 0.4 + rest * (0.05 * Math.cos(t * 0.81) + 0.025 * Math.sin(t * 1.63));
+  head.rotation.z = rest * 0.017 * Math.sin(t * 1.23) + gesture * 0.037 * Math.sin(t * 2.16);
   for (const { side, hip, knee, foot, arm, elbow } of limbs) {
     const swing = side * Math.sin(phase);
     if (run > 0) {
@@ -110,13 +127,14 @@ export function pose(group, time, phase, walk, run, jump, crouch, slide, driving
     mix(foot, 0.26, driving);
     mix(arm, -0.75, driving);
     mix(elbow, -0.42, driving);
-    if (talking && side === 1) {
-      arm.rotation.x -= 0.32 + 0.12 * Math.sin(time * 3.3);
-      elbow.rotation.x -= 0.83 + 0.34 * Math.cos(time * 3.3);
+    arm.rotation.x += rest * (0.018 * breathing + side * 0.016 * Math.sin(t * 0.92));
+    if (side === 1) {
+      arm.rotation.x -= gesture * (0.18 + 0.23 * accent);
+      elbow.rotation.x -= gesture * (0.61 + 0.48 * accent);
     }
   }
   if (run || slide) data.walk.support();
-  animateFace(time, talking);
+  animateFace(t, talking, still);
 }
 
 export function gait(
@@ -128,9 +146,12 @@ export function gait(
   const data = group.userData;
   const elapsed = Math.max(0, Math.min(0.12, time - (data.clock ?? time)));
   data.clock = time;
-  const walk = Number(moving && !driving);
+  const target = Number(moving && !driving);
+  data.walking = driving ? 0 : T.MathUtils.damp(data.walking, target, 21, elapsed);
+  data.speaking = T.MathUtils.damp(data.speaking, Number(talking), talking ? 11 : 7, elapsed);
+  const walk = data.walking;
   const run = walk * clamp((Math.abs(speed) / data.height - 1.72) * 1.24);
-  data.distance += elapsed * speed * walk;
+  data.distance += elapsed * speed * target;
   data.phase += elapsed * walk * Math.sign(speed) * (9.2 + run * 3.4);
   const air = clamp(jump * 2);
   data.rig.shade.position.y = 0.017 - jump;

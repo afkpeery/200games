@@ -243,7 +243,8 @@ export function neighborhood(g, sites, room) {
         },
       ]);
     } else if (book.active) {
-      line = person.story + ' Finish your delivery to ' + siteFor(book.active).name + ' first, then come see me.';
+      line =
+        person.story + ' Finish your delivery to ' + siteFor(book.active).name + ' first, then come see me.';
     } else
       actions.push([
         'Deliver to ' + site.name + ' · $' + person.pay,
@@ -274,7 +275,8 @@ export function neighborhood(g, sites, room) {
         actions.push([
           gift ? 'Donate to the crew fund' : 'Collect $' + r.pay,
           () => {
-            if (book.finish(id, gift))
+            if (book.finish(id, gift)) {
+              g.onFavor?.(id, gift);
               dialog.show(
                 site.name,
                 site.host,
@@ -284,6 +286,7 @@ export function neighborhood(g, sites, room) {
                 [],
                 actor,
               );
+            }
           },
         ]);
     } else if (book.result(id)) {
@@ -424,6 +427,13 @@ export function neighborhood(g, sites, room) {
   }
 
   return {
+    book,
+    extra,
+    interiorTarget,
+    positionOf(id) {
+      const venue = venues.get(current);
+      return id === 'host' ? venue?.host.position : venue?.prop;
+    },
     pedestrians: crowd,
     visit(site) {
       document.body.classList.add('interior');
@@ -486,6 +496,7 @@ export function neighborhood(g, sites, room) {
         ctx.fillText('USE', x(venue.prop.x), y(venue.prop.z) + 3);
         ctx.fillStyle = '#8dddd7';
         ctx.fillText('EXIT', 90, 172);
+        ctx.fillText('LIFT', x(-6), y(9.4) + 5, 36);
         ctx.translate(x(position.x), y(position.z));
         ctx.rotate(-g.angle());
         ctx.beginPath();
@@ -504,7 +515,13 @@ export function neighborhood(g, sites, room) {
         if (guest.id && !book.result(guest.id)) {
           const { x, z } = guest.model.position;
           ctx.beginPath();
-          ctx.arc(90 + (x - focus.position.x) * 0.25, 90 + (z - focus.position.z) * 0.25, 2.4, 0, Math.PI * 2);
+          ctx.arc(
+            90 + (x - focus.position.x) * 0.25,
+            90 + (z - focus.position.z) * 0.25,
+            2.4,
+            0,
+            Math.PI * 2,
+          );
           ctx.fill();
         }
       if (book.active) {

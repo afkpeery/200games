@@ -43,6 +43,20 @@ function decode(name) {
       const values = Float32Array.from(take(Int16Array, count * n), (v) => v / 10000);
       geom.setAttribute(attr, new THREE.BufferAttribute(values, n));
     }
+    // Sweep the avatar’s fringe away from the eyelids, keeping the sideburns,
+    // hairline and crown in place. Recompute normals after fitting the cap.
+    if (key === 'short03') {
+      const p = geom.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i),
+          y = p.getY(i),
+          z = p.getZ(i);
+        const front = THREE.MathUtils.smoothstep(z, 0.026, 0.106);
+        const fringe = front * (1 - THREE.MathUtils.smoothstep(y - joints[2][1], 0.133, 0.227));
+        p.setY(i, y + fringe * (0.029 + 0.0013 * Math.sin(x * 141)));
+        p.setZ(i, z - 0.015 * fringe);
+      }
+    }
     // Leave room at the skirt hem for the leading knee when the legs separate.
     if (key === 'female_elegantsuit01') {
       const p = geom.attributes.position;

@@ -262,7 +262,8 @@ export function faceAnimation(meshes, seed) {
     const dt = THREE.MathUtils.clamp(time - last, 0, 0.2);
     last = time;
     const clock = time + offset;
-    const beat = clock % period;
+    // Some street actors use a negative time offset at the start of a visit.
+    const beat = THREE.MathUtils.euclideanModulo(clock, period);
     const blink = Math.max(0, 1 - Math.abs(beat - 0.117) / 0.107);
     response = still ? 0 : THREE.MathUtils.damp(response, Number(talking), 8, dt);
     const word = Math.max(0, Math.sin(clock * 13.3 + 0.73 * Math.sin(clock * 5.1)));

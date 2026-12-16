@@ -1,6 +1,8 @@
 import { savedStory, savedProfile } from './legacy.js';
 import * as T from 'three';
 import { person, gait, customizeAvatar } from './characters.js';
+import { createBand } from './satin-band.js';
+import { projection } from './career.js';
 import { expand } from './expansion.js';
 import { enhance } from './visuals.js';
 import { valleyFleet } from './vehicles.js';
@@ -11,7 +13,7 @@ let renderer;
 try {
   renderer = new T.WebGLRenderer({ antialias: true });
 } catch {
-  $('start').disabled = true;
+  $('satin-start').disabled = $('start').disabled = true;
   $('start').querySelector('span').textContent = '3D graphics unavailable';
   const help = document.createElement('p');
   help.className = 'graphics-help';
@@ -81,7 +83,8 @@ if (renderer) {
   }
   function addScenery(geometry, color, x, z, transform, shadows) {
     const key = [Math.floor(x / 120), Math.floor(z / 120), geometry.id, color].join('/');
-    if (!cityBlocks.has(key)) cityBlocks.set(key, { geometry, material: mat(color), transforms: [], shadows });
+    if (!cityBlocks.has(key))
+      cityBlocks.set(key, { geometry, material: mat(color), transforms: [], shadows });
     cityBlocks.get(key).transforms.push(transform);
   }
   function finishCity() {
@@ -246,6 +249,9 @@ if (renderer) {
       reward: 800,
     },
   ];
+  let savedCareer,
+    career,
+    openClub = false;
   let stage = 0,
     cash = 250,
     active = false,
@@ -253,8 +259,10 @@ if (renderer) {
     dialog = false,
     finished = false;
   try {
-    const saved = savedStory(localStorage.getItem('velvet-save'), missions.length);
+    const raw = localStorage.getItem('velvet-save');
+    const saved = savedStory(raw, missions.length);
     if (saved) {
+      savedCareer = JSON.parse(raw).career;
       stage = saved.stage;
       cash = saved.cash;
       if (stage >= missions.length) finished = true;
@@ -281,14 +289,19 @@ if (renderer) {
     beacon.visible = !finished;
     beacon.position.set(m.x, 0, m.z);
     $('act').textContent = finished ? 'STORY COMPLETE / THE ROAD IS OPEN' : m.act;
-    $('missionTitle').textContent = finished ? 'The Valley is yours' : m.title;
-    $('objective').textContent = finished ? 'Explore Los Angeles at your own pace.' : m.objective;
+    $('missionTitle').textContent = finished ? career?.state.ending?.title || 'The Valley is yours' : m.title;
+    $('objective').textContent = finished
+      ? projection(career?.state || {}).after || 'Explore Los Angeles at your own pace.'
+      : m.objective;
     $('cash').textContent = '$ ' + cash.toLocaleString();
   }
   updateMission();
   function save() {
     try {
-      localStorage.setItem('velvet-save', JSON.stringify({ stage, cash }));
+      localStorage.setItem(
+        'velvet-save',
+        JSON.stringify({ stage, cash, career: career?.state ?? savedCareer }),
+      );
       localStorage.setItem('velvet-character', JSON.stringify(profile));
     } catch {
       toast('Browser storage is unavailable. Progress lasts for this session.');
@@ -366,7 +379,10 @@ if (renderer) {
     $('dialog').hidden = false;
     $('speaker').textContent = near.n.name;
     $('dialogTitle').textContent = missionDialog ? m.heading : near.n.heading;
-    $('line').textContent = missionDialog ? m.text : near.n.line;
+    const { after, fee } = projection(career.state);
+    const epilogue = stage === missions.length - 1 && after ? ' ' + after : '';
+    const credit = fee ? '  ·  Career ' + (fee > 0 ? '+' : '−') + '$' + Math.abs(fee) : '';
+    $('line').textContent = missionDialog ? m.text + epilogue + credit : near.n.line;
     $('next').textContent = missionDialog
       ? stage === missions.length - 1
         ? 'FINISH STORY →'
@@ -377,7 +393,7 @@ if (renderer) {
     dialog = false;
     $('dialog').hidden = true;
     if (missionDialog) {
-      const reward = missions[stage].reward;
+      const reward = missions[stage].reward + projection(career.state).fee;
       cash += reward;
       stage++;
       finished = stage >= missions.length;
@@ -408,6 +424,7 @@ if (renderer) {
     keys[e.key.toLowerCase()] = true;
     if (e.repeat) return;
     if (e.code === 'Space') movement.jump();
+    if (e.code === 'KeyQ') expansion.journal();
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyF') toggleCar();
     if (e.code === 'KeyL') lamps();
@@ -456,7 +473,13 @@ if (renderer) {
     if (radio && audio.state === 'suspended') audio.resume();
   }
   $('sound').onclick = radioToggle;
+  const band = createBand();
   function music(dt) {
+    if (radio && audio && expansion.show) {
+      band.update(audio, expansion.show);
+      return;
+    }
+    band.stop();
     tick += dt;
     if (!radio || tick < 0.23 || !audio) return;
     tick = 0;
@@ -705,7 +728,10 @@ if (renderer) {
     paused = false;
     $('pause').textContent = 'PAUSE';
     if (!active) start();
-    toast('Your character is ready. C · Customize anytime');
+    if (openClub) {
+      openClub = false;
+      expansion.beginSatin();
+    } else toast('Your character is ready. C · Customize anytime');
   };
   const customizeButton = document.createElement('button');
   customizeButton.className = 'small';
@@ -727,7 +753,22 @@ if (renderer) {
     else toast('WASD · Walk | E · Talk | F · Enter car | C · Customize');
   };
 
+  $('satin-start').onclick = () => {
+    openClub = true;
+    $('start').onclick();
+    if (edit.hidden) {
+      openClub = false;
+      expansion.beginSatin();
+    }
+  };
   const expansion = expand({
+    savedCareer,
+    cash: () => cash,
+    bindCareer: (book) => {
+      career = book;
+    },
+    radio: () => radio,
+    radioToggle,
     scene,
     avatar,
     camera,
@@ -895,6 +936,7 @@ if (renderer) {
       diamond.rotation.y += dt;
       ring.scale.setScalar(1 + Math.sin(elapsed * 2) * 0.06);
     }
+    if (active) expansion.present(dt);
     atmosphere.render(dt, expansion.inside, live);
   }
   animate();

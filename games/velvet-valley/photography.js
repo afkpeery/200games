@@ -277,13 +277,37 @@ export function photography({ scene, camera, renderer, refresh, sun, hemi, stage
     } else if (inside) {
       scene.fog.density = 0.002;
       sun.intensity = 0.9;
-      hemi.intensity = 1.78;
+      sun.color.setHex(0xffdab5);
+      hemi.intensity = 1.46;
     }
     scene.environmentIntensity = stage ? 0.37 : 0.47;
     camera.getWorldDirection(forward);
+    // Interior cameras share a compact set. Keep its shadow texels fixed
+    // on the floor while the camera pans or cuts to a conversation.
+    const room = inside && !stage;
+    const span = room ? 18 : radius;
+    const lens = sun.shadow.camera;
+    if (lens.right !== span) {
+      Object.assign(lens, { left: -span, right: span, top: span, bottom: -span });
+      lens.updateProjectionMatrix();
+      sun.shadow.normalBias = room ? 0.016 : stage ? 0.029 : 0.051;
+    }
     target.copy(camera.position).addScaledVector(forward, stage ? 12 : 22);
     target.y = inside && !stage ? camera.position.y : 0;
     direction.set(stage ? -22 : -54, stage ? 34 : 72, stage ? -14 : -55);
+    if (room) {
+      target.set(0, 102, 0);
+      const portrait = camera.userData.focusDistance;
+      if (portrait) {
+        // Soft off-axis key on the speaker, warm bounce on the opposite cheek.
+        direction
+          .set(-forward.x - 0.52 * forward.z, 0.52, -forward.z + 0.52 * forward.x)
+          .normalize()
+          .multiplyScalar(42);
+        sun.intensity = 1.72;
+        sun.color.setHex(0xffe3c9);
+      } else direction.set(-13, 34, -9);
+    }
     sun.position.copy(target).add(direction);
     sun.target.position.copy(target);
     rain.visible = !reduced.matches && raining > 0.015;

@@ -38,7 +38,10 @@ export function streetOptics() {
     reflected.up.set(0, -1, 0);
     reflected.lookAt(forward.add(reflected.position));
     reflected.updateMatrixWorld();
-    uniforms.reflectionMatrix.value.multiplyMatrices(reflected.projectionMatrix, reflected.matrixWorldInverse);
+    uniforms.reflectionMatrix.value.multiplyMatrices(
+      reflected.projectionMatrix,
+      reflected.matrixWorldInverse,
+    );
     const prior = renderer.getRenderTarget();
     wetMeshes = [];
     scene.traverse((o) => {
@@ -69,6 +72,8 @@ export function cinematicPass(renderer) {
   const hdr = renderer.extensions.has('EXT_color_buffer_float');
   const buffer = new THREE.WebGLRenderTarget(1, 1, {
     type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    // The canvas' own MSAA does not reach an off-screen HDR frame.
+    samples: Math.min(4, renderer.capabilities.maxSamples),
     depthTexture: new THREE.DepthTexture(1, 1),
   });
   const size = new THREE.Vector2();
@@ -80,6 +85,8 @@ export function cinematicPass(renderer) {
     mist: { value: 0 },
     fogTint: { value: new THREE.Color() },
     street: { value: 0 },
+    focusDistance: { value: 0 },
+    pixel: { value: new THREE.Vector2() },
   };
   const quad = new FullScreenQuad(
     new THREE.ShaderMaterial({
@@ -93,7 +100,8 @@ export function cinematicPass(renderer) {
       uniform sampler2D frame,depthMap;
       uniform mat4 inverseProj,viewWorld;
       uniform vec3 fogTint;
-      uniform float mist,street;
+      uniform float mist,street,focusDistance;
+      uniform vec2 pixel;
       vec3 positionAt(vec2 uv) {
         float depth=texture2D(depthMap,uv).x;
         vec4 p=inverseProj*vec4(uv*2.-1.,depth*2.-1.,1.);
@@ -139,6 +147,30 @@ export function cinematicPass(renderer) {
           float densityStep=travel*mist*.037;
           col=mix(col,fogTint*1.28,1.-exp(-densityStep*opticalDepth))+scatter*densityStep;
         }
+        // Fixed-focus dialogue lens. The blur radius is proportional to
+        // the difference in reciprocal depth. Reject nearer surfaces to keep
+        // dark hair and bright shoulders out of the background highlights.
+        if(focusDistance>0.){
+          float z=-p.z;
+          float blur=smoothstep(.07,.71,1.-focusDistance/max(z,.01));
+          if(blur>.015){
+            vec3 light=col;
+            float sum=1.;
+            vec2 disk=vec2(.98,.199);
+            vec2 coc=pixel*min(8.,.009/pixel.y)*blur;
+            for(int i=0;i<22;i++){
+              disk=mat2(-.737369,.67549,-.67549,-.737369)*disk;
+              vec2 uv=clamp(vUv+disk*coc*sqrt((float(i)+.5)/22.),.001,.999);
+              float sampleZ=-positionAt(uv).z;
+              float w=smoothstep(focusDistance*1.06,focusDistance*1.32,sampleZ);
+              light+=texture2D(frame,uv).rgb*w;
+              sum+=w;
+            }
+            col=mix(col,light/sum,smoothstep(.01,.22,blur));
+          }
+          vec2 off=vUv-.5;
+          col*=1.-.31*dot(off,off);
+        }
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -153,6 +185,8 @@ export function cinematicPass(renderer) {
     uniforms.inverseProj.value.copy(camera.projectionMatrixInverse);
     uniforms.viewWorld.value.copy(camera.matrixWorld);
     uniforms.street.value = street ? 1 : 0;
+    uniforms.focusDistance.value = camera.userData.focusDistance || 0;
+    uniforms.pixel.value.set(1 / buffer.width, 1 / buffer.height);
     if (street) {
       uniforms.fogTint.value.copy(scene.fog.color);
       uniforms.mist.value = scene.fog.density;

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { neighborhood } from './valley-life.js';
+import { createLevels } from './levels.js';
+import { createJournal } from './journal.js';
 export function expand(g) {
   const { scene, avatar, camera, box, sign, buildings, toast } = g;
   const ui = document.createElement('section');
@@ -246,6 +248,15 @@ export function expand(g) {
     return sites.map((s) => ({ s, d: avatar.position.distanceTo(s.entry) })).sort((a, b) => a.d - b.d)[0];
   }
   const life = neighborhood(g, sites, room);
+  const levels = createLevels(g, room, sites);
+  const journal = createJournal(
+    g,
+    levels,
+    life,
+    sites,
+    () => inside,
+    () => job,
+  );
   function buildDecor(s) {
     host = life.visit(s);
     lamp.color.set(s.type === 'club' ? 0xff9f72 : 0xffe0ae);
@@ -256,12 +267,14 @@ export function expand(g) {
   function door() {
     if (g.locked() || !g.active() || g.inCar()) return;
     if (inside) {
+      if (levels.floor > 1) return journal.useLift();
       if (avatar.position.z < 8) {
         toast('Walk to the doorway at the south end of the room.');
         return;
       }
       const last = inside;
       inside = null;
+      levels.leave();
       life.leave();
       room.visible = false;
       avatar.position.copy(last.entry);
@@ -276,17 +289,21 @@ export function expand(g) {
       toast('Find a blue doorway. Look for cyan markers on the map.');
       return;
     }
-    inside = n.s;
+    enter(n.s);
+  }
+  function enter(site) {
+    inside = site;
     room.visible = true;
     buildDecor(inside);
+    levels.visit(inside);
     avatar.position.set(0, 100, 9);
     g.setAngle(0);
     equip(-1);
-    toast(inside.name + ' · B at the doorway to leave');
+    toast(inside.name + ' · Lift on the left · B to exit');
     updateHud();
   }
   function beginJob() {
-    if (g.locked() || !inside || !inside.job || job) return;
+    if (g.locked() || !inside || !inside.job || job || levels.floor > 1) return;
     const id = inside.name;
     if (completed.includes(id)) {
       toast('This job is complete. Try another marked building.');
@@ -307,6 +324,7 @@ export function expand(g) {
   }
   function interact() {
     if (g.locked()) return true;
+    if (!job && journal.interact()) return true;
     if (!inside) return life.interact();
     if (job && job.phase === 'loot') {
       const c = cases.find(
@@ -377,7 +395,8 @@ export function expand(g) {
       if (!g.inCar() && n.d < 5) g.prompt('B · Enter ' + n.s.name);
     }
     if (g.keys().j) shoot();
-    life.update(dt, job);
+    if (levels.floor === 1) life.update(dt, job);
+    journal.update();
     updateHud();
   }
   addEventListener('keydown', (e) => {
@@ -403,7 +422,19 @@ export function expand(g) {
   return {
     tick,
     interact,
-    blocked: life.blocked,
+    journal: journal.open,
+    beginSatin() {
+      enter(sites.find((s) => s.type === 'club'));
+      levels.go(2);
+      avatar.position.set(-4.52, 100, 5.26);
+      g.setAngle(-0.08);
+      journal.begin();
+    },
+    present: journal.present,
+    get show() {
+      return journal.show;
+    },
+    blocked: (p, r) => levels.blocked(p, r) || (levels.floor === 1 && life.blocked(p, r)),
     animateConversation: life.animateConversation,
     pedestrians: life.pedestrians,
     door,
@@ -423,6 +454,8 @@ export function expand(g) {
       return selected;
     },
     reset(fresh = false) {
+      journal.reset(fresh);
+      levels.leave();
       life.leave();
       life.reset(fresh);
       inside = null;
@@ -432,7 +465,13 @@ export function expand(g) {
       equip(-1);
     },
     drawMap(ctx, focus) {
-      if (inside) return life.drawMap(ctx, focus);
+      if (inside) {
+        if (!levels.drawMap(ctx, focus, journal.goalId())) {
+          life.drawMap(ctx, focus);
+          journal.mark(ctx, focus);
+        }
+        return;
+      }
       for (const s of sites) {
         const x = 90 + (s.entry.x - focus.position.x) * 0.25,
           z = 90 + (s.entry.z - focus.position.z) * 0.25;
@@ -442,6 +481,7 @@ export function expand(g) {
         }
       }
       life.drawMap(ctx, focus);
+      journal.mark(ctx, focus);
     },
   };
 }
