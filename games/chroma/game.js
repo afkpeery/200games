@@ -1,143 +1,410 @@
 import * as T from './three.js';
-const $=id=>document.getElementById(id),canvas=$('game');
+import { duel, obstacles } from './duel.mjs';
+import { controls } from './controls.js';
+import { buildFoundry } from './foundry.js';
+import { createMarker } from './marker.js';
+import { createOpponent } from './opponent.js';
+import { createSound } from './sound.js';
+import { createPaint, drawMap } from './paint.js';
+
+const $ = (id) => document.getElementById(id),
+  canvas = $('game');
+const { clamp, damp } = T.MathUtils;
 let renderer;
 try {
-  renderer = new T.WebGLRenderer({canvas, antialias:true});
+  renderer = new T.WebGLRenderer({ canvas, antialias: true });
 } catch {
   $('headline').textContent = '3D arena unavailable';
   $('graphics-help').hidden = false;
-  $('message').hidden = true;
+  $('message').hidden = $('start').hidden = true;
   $('status').textContent = '3D GRAPHICS REQUIRED';
-  for (const control of document.querySelectorAll('button, select')) control.disabled = true;
-  $('start').hidden = true;
+  for (const control of document.querySelectorAll('button,select,.choices')) control.hidden = true;
 }
 if (renderer) initializeArena(renderer);
 
 function initializeArena(renderer) {
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
-const scene=new T.Scene();scene.background=new T.Color('#101b18');scene.fog=new T.FogExp2('#17201c',.027);
-const camera=new T.PerspectiveCamera(43,1,.1,150);camera.position.set(0,22,25);camera.lookAt(0,0,0);
-scene.add(new T.HemisphereLight(0xa8c5c4,0x35402a,2));
-const light=new T.DirectionalLight(0xdfefd5,4);light.position.set(-8,18,4);light.castShadow=true;light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-20,right:20,top:20,bottom:-20});scene.add(light);
-const mat=(c,metal=.2,rough=.7)=>new T.MeshStandardMaterial({color:c,metalness:metal,roughness:rough});
-// The arena is static. Submit repeated box shapes once per material.
-const boxGroups = new Map();
-const decalGroups = new Map();
-function instance(groups,material,w,h,d,x,y,z) {
-  const object = new T.Object3D();
-  object.position.set(x,y,z);
-  object.scale.set(w,h,d);
-  if (!groups.has(material)) groups.set(material, []);
-  groups.get(material).push(object);
-  return object;
-}
-function box(w,h,d,x,y,z,material) {
-  return instance(boxGroups,material,w,h,d,x,y,z);
-}
-function buildStaticInstances(groups, geometry, castShadow) {
-  for (const [material, objects] of groups) {
-    const batch = new T.InstancedMesh(geometry, material, objects.length);
-    objects.forEach((object,index) => {
-      object.updateMatrix();
-      batch.setMatrixAt(index,object.matrix);
-    });
-    batch.castShadow = castShadow;
-    batch.receiveShadow = castShadow;
-    scene.add(batch);
+  const sound = createSound();
+  const game = duel({ shot, impact, win });
+  const { p1, p2 } = game;
+  const input = controls(game, canvas, pause);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const coarse = matchMedia('(pointer:coarse)');
+  const stacked = matchMedia('(max-aspect-ratio: 5/4)');
+  const radar = $('radar').getContext('2d');
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(68, 1, 0.18, 160);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.autoClear = false;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  const foundry = buildFoundry(scene, obstacles);
+  const paint = createPaint(scene);
+  const players = [p1, p2].map((p, i) => {
+    const actor = createOpponent(p.color);
+    scene.add(actor.root);
+    const view = $(i ? 'ghost' : 'viper');
+    return {
+      p,
+      actor,
+      view,
+      sight: view.querySelector('.sight'),
+      marker: i ? null : createMarker(p.color),
+      speed: 0,
+      strafe: 0,
+      turn: 0,
+    };
+  });
+  let width,
+    height,
+    needsRender = true,
+    soundOn = false,
+    zoom = 0,
+    look = 0;
+  function resize() {
+    width = Math.max(1, canvas.clientWidth);
+    height = Math.max(1, canvas.clientHeight);
+    renderer.setSize(width, height, false);
+    needsRender = true;
   }
-  groups.clear();
-}
-const concrete=mat('#49524a'),dark=mat('#1e302b'),metal=mat('#34433e',.8,.35),ground=mat('#28352e',.45,.28);
-box(24,.3,22,0,-.25,0,ground);
-const grid=new T.GridHelper(24,24,0x627064,0x3e4b41);grid.position.y=-.08;scene.add(grid);
-const detailLights = [];
-const lamps = [0xb8f2ff,0xffe0a7].map(color => new T.MeshBasicMaterial({color}));
-for(let x of [-12,12]){box(.5,3,24,x,1.3,0,concrete);for(let z=-10;z<=10;z+=4){box(.2,5,.2,x,2.5,z,metal);let pole=new T.PointLight(x<0?0xa5d4dc:0xf2ab54,12,8,2);pole.position.set(x,4,z);scene.add(pole);if(Math.abs(z)!==6) detailLights.push(pole);box(.12,.15,1,x,4,z,lamps[x<0?0:1]);}}
-for(let z of [-11,11]){box(24,2,.5,0,.8,z,dark);for(let x=-11;x<12;x+=2)box(.05,3,.05,x,3,z,metal);box(24,.06,.08,0,4.5,z,metal);}
-// Industrial silhouettes, containers, and overhead beams.
-for(let x of [-16,16]){box(5,7,22,x,3,-7,dark);for(let z=-14;z<7;z+=3){box(.15,9,.3,x>0?13.6:-13.6,4,z,metal);}box(5,.2,22,x,7,-7,metal);}
-for(let x of [-9,9]){box(.4,8,.4,x,4,-12,metal);box(3,.3,1,x,8,-12,metal);}
-let obstacles=[[-5,-5,4,1.4],[5,-5,4,1.4],[-5,5,4,1.4],[5,5,4,1.4],[0,0,3,2],[-8,0,1.5,3],[8,0,1.5,3]];
-const stripeMaterial = mat('#c1bb65');
-const oldPaint = [0xd47742,0xbacf3e].map(color => new T.MeshBasicMaterial({color}));
-for(const [x,z,w,d]of obstacles){box(w,1.4,d,x,.7,z,concrete);box(w+.04,.09,d+.04,x,1.42,z,metal);for(let v=-w/2+.3;v<w/2;v+=.6){let stripe=box(.23,.26,.015,x+v,1.14,z+d/2+.01,stripeMaterial);stripe.rotation.z=-.4;}for(let i=0;i<4;i++){const radius=.08+Math.random()*.13;
-  instance(decalGroups,oldPaint[i%2],radius,radius,1,x+(Math.random()-.5)*w,Math.random()+.1,z+d/2+.013);
-}}
-const puddleMaterial=mat('#3d5145',.7,.08);
-for(let i=0;i<28;i++){
-  const z=(Math.random()-.5)*19,x=(Math.random()-.5)*22,radius=.3+Math.random();
-  const puddle=instance(decalGroups,puddleMaterial,radius*2,radius,1,x,-.075,z);
-  puddle.rotation.x=-Math.PI/2;
-}
-buildStaticInstances(boxGroups,new T.BoxGeometry(),true);
-buildStaticInstances(decalGroups,new T.CircleGeometry(1,20),false);
-const ring=new T.Mesh(new T.RingGeometry(2.2,2.23,64),new T.MeshBasicMaterial({color:0x849276,transparent:true,opacity:.4}));ring.rotation.x=-Math.PI/2;ring.position.y=-.06;scene.add(ring);
-function player(color,x,z){let g=new T.Group(),cloth=mat('#27312c'),armor=mat('#47534a',.6,.55),accent=mat(color,.5,.25);const part=(geo,m,px,py,pz)=>{let q=new T.Mesh(geo,m);q.position.set(px,py,pz);q.castShadow=true;g.add(q);return q;};part(new T.CapsuleGeometry(.32,.5,4,8),cloth,0,.95,0);part(new T.BoxGeometry(.7,.5,.44),armor,0,1.03,0);part(new T.SphereGeometry(.27,16,12),armor,0,1.65,0);part(new T.BoxGeometry(.44,.13,.16),accent,0,1.65,.23);for(let a of [-1,1]){part(new T.CapsuleGeometry(.12,.45,4,8),cloth,a*.2,.36,0);part(new T.BoxGeometry(.25,.16,.4),armor,a*.2,.08,.07);part(new T.CapsuleGeometry(.12,.3,4,8),armor,a*.43,1,.22);}part(new T.BoxGeometry(.16,.17,.85),metal,.2,1.17,.52);part(new T.SphereGeometry(.14,8,8),accent,.2,1.4,.35);let r=new T.Mesh(new T.RingGeometry(.49,.53,40),new T.MeshBasicMaterial({color,transparent:true,opacity:.8}));r.rotation.x=-Math.PI/2;r.position.y=.02;g.add(r);g.position.set(x,0,z);scene.add(g);return {g,hp:3,score:0,cd:0,angle:0,color};}
-const p1=player('#d5ff62',0,7.5),p2=player('#ff814f',0,-7.5);p2.g.rotation.y=Math.PI;
-let keys={},aim=new T.Vector3(0,0,-6),mouse=false,mode='ai',state='ready',bullets=[],effects=[],time=0,round=1,sound=false,audio,aiTimer=0,aiDir=1;
-const ray=new T.Raycaster(),pointer=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),-1);
-let needsRender = true;
-function resize(){needsRender = true; let r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}new ResizeObserver(resize).observe($('arena'));
-function hud(){for(const [p,id]of [[p1,'hp1'],[p2,'hp2']])$(id).innerHTML=Array.from({length:3},(_,i)=>`<i class="${i>=p.hp?'off':''}"></i>`).join('');$('score').textContent=`${p1.score} : ${p2.score}`;}
-function tone(freq){if(!sound)return;audio??=new AudioContext();audio.resume();let o=audio.createOscillator(),v=audio.createGain();o.type='triangle';o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(60,audio.currentTime+.08);v.gain.setValueAtTime(.06,audio.currentTime);v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.13);o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.14);}
-const ballGeometry = new T.SphereGeometry(.085,7,7);
-const dropGeometry = new T.SphereGeometry(1,4,4);
-const markGeometry = new T.CircleGeometry(.35,11);
-for (const player of [p1,p2]) {
-  player.paint = new T.MeshBasicMaterial({color:player.color});
-  player.mark = new T.MeshBasicMaterial({color:player.color,transparent:true,opacity:.65,depthWrite:false});
-}
-function clear() {
-  for (const item of [...bullets,...effects]) scene.remove(item.mesh);
-  bullets=[]; effects=[]; needsRender=true;
-}
-function resetRound(){clear();p1.hp=p2.hp=3;p1.g.position.set(0,0,7.5);p2.g.position.set(0,0,-7.5);p1.cd=p2.cd=.5;p1.angle=Math.PI;p2.angle=0;hud();}
-function start(){canvas.focus({preventScroll:true}); if(state==='paused'){state='playing';}else{if(state==='ready'||state==='match'){p1.score=p2.score=0;round=1;}resetRound();state='playing';}$('overlay').classList.add('hidden');$('status').textContent='● DUEL IN PROGRESS';$('round').textContent='ROUND '+round;}
-function overlay(tag,title,msg,button){$('tag').textContent=tag;$('headline').innerHTML=title;$('message').textContent=msg;$('start').innerHTML=button+' <span>↗</span>';$('overlay').classList.remove('hidden');}
-$('start').onclick=start;
-function setMode(m){mode=m;$('ai').classList.toggle('active',m==='ai');$('local').classList.toggle('active',m==='local');$('difficulty').disabled=m==='local';$('help').textContent=m==='local'?'Player 2: arrow keys to move, Enter to shoot. Both players automatically aim at their rival in local mode.':'Stay behind concrete cover to block incoming paint. Keep moving when exposed.';resetMatch();}
-$('ai').onclick=()=>setMode('ai');$('local').onclick=()=>setMode('local');
-function resetMatch(){state='ready';p1.score=p2.score=0;round=1;resetRound();$('round').textContent='FIRST TO 3';$('status').textContent='● STANDBY';overlay('THE FOUNDRY / NIGHT OPS','LEAVE YOUR<br>MARK.','Three hits to eliminate. Three rounds to victory.','ENTER THE ARENA');}
-$('restart').onclick=resetMatch;$('sound').onclick=()=>{sound=!sound;$('sound').textContent='SOUND: '+(sound?'ON':'OFF')+' ♫';if(sound)tone(240);};
-function pause(){if(state==='playing'){state='paused';mouse=false;keys={};overlay('TIME OUT','HOLD YOUR<br>POSITION.','Your duel is paused.','RESUME DUEL');$('status').textContent='● PAUSED';}else if(state==='paused')start();}
-addEventListener('keydown',e=>{
-  if (e.key === 'Escape' && !e.repeat) { pause(); return; }
-  if (state !== 'playing' || e.target.closest?.('button,select,input,a')) return;
-  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(e.key)) e.preventDefault();
-  keys[e.key.toLowerCase()]=true;
-});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);addEventListener('blur',()=>{keys={};mouse=false;if(state==='playing')pause();});
-canvas.addEventListener('pointermove',e=>{let r=canvas.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);ray.ray.intersectPlane(plane,aim);});canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){aim.copy(p2.g.position);}mouse=true;});addEventListener('pointerup',()=>mouse=false);canvas.addEventListener('contextmenu',e=>e.preventDefault());
-for(const b of document.querySelectorAll('[data-key]')){b.onpointerdown=e=>{e.preventDefault();keys[b.dataset.key]=true;b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.key]=false;}$('touchfire').onpointerdown=e=>{e.preventDefault();mouse=true;aim.copy(p2.g.position);};$('touchfire').onpointerup=$('touchfire').onpointercancel=()=>mouse=false;
-function blocked(x,z,r=.4){if(Math.abs(x)>11.1||Math.abs(z)>10)return true;return obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w/2+r&&Math.abs(z-b)<d/2+r);}
-function move(p,dx,dz,dt){let l=Math.hypot(dx,dz);if(!l)return;let step=5*dt/l;let x=p.g.position.x+dx*step,z=p.g.position.z+dz*step;if(!blocked(x,p.g.position.z))p.g.position.x=x;if(!blocked(p.g.position.x,z))p.g.position.z=z;p.g.position.y=Math.sin(time*18)*.025;}
-function shoot(p){if(p.cd>0)return;p.cd=.27;tone(180+Math.random()*60);let dir=new T.Vector3(Math.sin(p.angle),0,Math.cos(p.angle)),pos=p.g.position.clone().addScaledVector(dir,.9);pos.y=1.1;let mesh=new T.Mesh(ballGeometry,p.paint);mesh.position.copy(pos);scene.add(mesh);bullets.push({mesh,dir,owner:p,life:1.5});}
-function splat(pos,player){for(let i=0;i<10;i++){let mesh=new T.Mesh(dropGeometry,player.paint);mesh.scale.setScalar(.045+Math.random()*.045);mesh.position.copy(pos);scene.add(mesh);effects.push({mesh,v:new T.Vector3((Math.random()-.5)*5,Math.random()*4,(Math.random()-.5)*5),life:.5});}let mesh=new T.Mesh(markGeometry,player.mark);mesh.rotation.x=-Math.PI/2;mesh.position.set(pos.x,-.055,pos.z);scene.add(mesh);effects.push({mesh,life:9});}
-function win(winner){winner.score++;state=winner.score===3?'match':'between';mouse=false;keys={};hud();$('status').textContent='● ROUND COMPLETE';overlay(state==='match'?'MATCH COMPLETE':'ROUND '+round+' COMPLETE',(winner===p1?'VIPER':'GHOST')+'<br>TAKES THE '+(state==='match'?'MATCH.':'ROUND.'),state==='match'?'A mark well made. Ready for a rematch?':'Reset your position. The next duel is waiting.',state==='match'?'PLAY AGAIN':'NEXT ROUND');round++;}
-let last=performance.now();
-let slowFrames=0;
-let simplifiedLights=false;
-function loop(now){requestAnimationFrame(loop);const frameMs=now-last;
-last=now;
-if (state!=='playing' && !needsRender) return;
-if (state==='playing') {
-  // Reduce fragment work only when the device repeatedly misses its frame budget.
-  slowFrames = frameMs>40 ? slowFrames+1 : 0;
-  if (slowFrames>=10) {
-    const ratio=renderer.getPixelRatio();
-    if (ratio>.65) {
-      renderer.setPixelRatio(Math.max(.65,ratio*.8));
-    } else if (!simplifiedLights) {
-      for (const light of detailLights) light.visible=false;
-      renderer.shadowMap.enabled=false;
-      simplifiedLights=true;
+  new ResizeObserver(resize).observe($('arena'));
+
+  function hud() {
+    for (const [p, id] of [
+      [p1, 'hp1'],
+      [p2, 'hp2'],
+    ]) {
+      $(id).innerHTML = Array.from(
+        { length: 3 },
+        (_, i) => '<i class="' + (i >= p.hp ? 'off' : '') + '"></i>',
+      ).join('');
+      $(id).setAttribute('aria-label', p.hp + ' hits left');
     }
-    slowFrames=0;
+    $('score').textContent = p1.score + ' : ' + p2.score;
+    $('round').textContent = 'ROUND ' + game.round;
   }
-}
-const dt=Math.min(frameMs/1000,.05); time+=dt;
-if(state==='playing'){p1.cd-=dt;p2.cd-=dt;move(p1,(keys.d?1:0)-(keys.a?1:0),(keys.s?1:0)-(keys.w?1:0),dt);let target=mode==='local'||matchMedia('(pointer:coarse)').matches?p2.g.position:aim;p1.angle=Math.atan2(target.x-p1.g.position.x,target.z-p1.g.position.z);if(mouse||keys[' '])shoot(p1);if(mode==='local'){move(p2,(keys.arrowright?1:0)-(keys.arrowleft?1:0),(keys.arrowdown?1:0)-(keys.arrowup?1:0),dt);p2.angle=Math.atan2(p1.g.position.x-p2.g.position.x,p1.g.position.z-p2.g.position.z);if(keys.enter)shoot(p2);}else{let level=+$('difficulty').value;aiTimer-=dt;if(aiTimer<=0){aiTimer=.6+Math.random();aiDir=Math.random()>.5?1:-1;}let dx=p1.g.position.x-p2.g.position.x,dz=p1.g.position.z-p2.g.position.z;move(p2,aiDir*.8+(Math.abs(dx)>5?Math.sign(dx)*.7:0),Math.abs(dz)>7?Math.sign(dz)*.7:-Math.sign(dz)*.15,dt*(.5+level*.18));p2.angle=Math.atan2(dx,dz)+Math.sin(time*2.6)*(.28-level*.09);if(p2.cd<=0){shoot(p2);p2.cd=.85-level*.23;}}
-for(let p of [p1,p2])p.g.rotation.y=p.angle;
-for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.mesh.position.addScaledVector(b.dir,dt*23);b.life-=dt;let pos=b.mesh.position,enemy=b.owner===p1?p2:p1,hit=pos.distanceTo(new T.Vector3(enemy.g.position.x,1.1,enemy.g.position.z))<.47;let wall=blocked(pos.x,pos.z,.05);if(hit||wall||b.life<0){if(hit){enemy.hp--;hud();tone(400);if(enemy.hp<=0)win(b.owner);}if(hit||wall)splat(pos,b.owner);scene.remove(b.mesh);bullets.splice(i,1);if(state!=='playing')break;}}
-}for(let i=effects.length-1;i>=0;i--){let e=effects[i];e.life-=dt;if(e.v){e.v.y-=dt*10;e.mesh.position.addScaledVector(e.v,dt);}if(e.life<=0){scene.remove(e.mesh);effects.splice(i,1);}}renderer.render(scene,camera);needsRender=false;}
-hud();resize();requestAnimationFrame(loop);
+  function help() {
+    const items =
+      game.mode === 'local'
+        ? [
+            ['W A S D', 'Viper'],
+            ['Space', 'Fire'],
+            ['↑ ← ↓ →', 'Ghost'],
+            ['Enter', 'Fire'],
+            ['Esc', 'Pause'],
+          ]
+        : coarse.matches
+          ? [['Touch', 'Move & fire · Automatic aim']]
+          : [
+              ['W A S D', 'Move'],
+              ['Mouse', 'Aim'],
+              ['Click / Space', 'Fire'],
+              ['Right click', 'Focus'],
+              ['Esc', 'Pause'],
+            ];
+    $('help').replaceChildren(
+      ...items.map(([binding, action]) => {
+        const row = document.createElement('div'),
+          key = document.createElement('kbd');
+        key.textContent = binding;
+        row.append(key, action);
+        return row;
+      }),
+    );
+  }
+  coarse.addEventListener('change', help);
+  function overlay(tag, title, emphasis, message, label) {
+    document.body.dataset.state = game.state;
+    $('status').textContent = tag;
+    $('tag').textContent = tag;
+    const em = document.createElement('em');
+    em.textContent = emphasis;
+    $('headline').replaceChildren(title, document.createElement('br'), em);
+    $('message').textContent = message;
+    $('start').firstElementChild.textContent = label;
+    $('overlay').classList.remove('hidden');
+    input.clear();
+    needsRender = true;
+  }
+  function setMode(mode) {
+    game.reset(mode);
+    document.body.dataset.mode = mode;
+    for (const id of ['ai', 'local']) $(id).setAttribute('aria-pressed', String(id === mode));
+    $('difficulty').disabled = mode === 'local';
+    paint.clear();
+    zoom = look = 0;
+    for (const { actor, marker } of players) {
+      actor.reset();
+      marker?.reset();
+    }
+    hud();
+    help();
+    overlay(
+      'FIRST-PERSON PAINTBALL',
+      'LEAVE YOUR',
+      'MARK.',
+      'Three hits to eliminate. First to three rounds wins.',
+      'ENTER THE ARENA',
+    );
+  }
+  function start(event) {
+    if (game.state === 'playing') return;
+    if (game.state !== 'paused') {
+      zoom = look = 0;
+      paint.clear();
+      for (const v of players) {
+        v.speed = v.turn = v.strafe = 0;
+        v.marker?.reset();
+        v.actor.reset();
+        v.view.classList.remove('tag', 'hit', 'fire');
+      }
+    }
+    if (game.mode === 'local') players[1].marker ??= createMarker(p2.color);
+    game.start();
+    input.begin(event);
+    document.body.dataset.state = game.state;
+    $('overlay').classList.add('hidden');
+    $('status').textContent = 'DUEL IN PROGRESS';
+    sound.resume();
+    hud();
+    last = performance.now();
+    needsRender = true;
+  }
+  function pause() {
+    if (game.state === 'paused') {
+      start();
+      return;
+    }
+    if (game.state !== 'playing') return;
+    game.pause();
+    sound.pause();
+    overlay(
+      'ROUND ' + game.round + '   /   ' + p1.score + ' : ' + p2.score,
+      'DUEL',
+      'PAUSED.',
+      'Resume from the same position or start a new match.',
+      'RESUME DUEL',
+    );
+    $('start').focus({ preventScroll: true });
+  }
+  $('ai').onclick = () => setMode('ai');
+  $('local').onclick = () => setMode('local');
+  $('start').onclick = start;
+  $('restart').onclick = () => setMode(game.mode);
+  $('pause').onclick = pause;
+  $('sound').onclick = () => {
+    soundOn = !soundOn;
+    sound.enable(soundOn);
+    if (soundOn) sound.tag();
+    $('sound').setAttribute('aria-pressed', String(soundOn));
+    $('sound').setAttribute('aria-label', soundOn ? 'Turn sound off' : 'Turn sound on');
+  };
+  $('screen').hidden = !document.fullscreenEnabled;
+  $('screen').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      $('screen').hidden = true;
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    $('screen').setAttribute('aria-pressed', String(!!document.fullscreenElement));
+    $('screen').setAttribute(
+      'aria-label',
+      document.fullscreenElement ? 'Exit full screen' : 'Enter full screen',
+    );
+    resize();
+  });
+  canvas.addEventListener('webglcontextlost', () => {
+    if (game.state === 'playing') pause();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = needsRender = true;
+  });
+
+  function flash(view, name) {
+    view.classList.remove(name);
+    void view.offsetWidth;
+    view.classList.add(name);
+  }
+  function spatial(point) {
+    if (game.mode === 'local') return [point.x / 12, 0];
+    const x = point.x - p1.x,
+      z = point.z - p1.z;
+    const distance = Math.hypot(x, z);
+    return [(z * Math.sin(p1.angle) - x * Math.cos(p1.angle)) / Math.max(0.1, distance), distance];
+  }
+  function shot(b) {
+    const v = players[b.owner === p1 ? 0 : 1];
+    v.marker?.kick();
+    v.actor.kick();
+    if (b.owner === p1 || game.mode === 'local') flash(v.view, 'fire');
+    sound.shot(...spatial(b.owner));
+  }
+  function impact(b, enemy) {
+    paint.impact(b, enemy);
+    sound.impact(...spatial(b));
+    if (!enemy) return;
+    const index = enemy === p1 ? 0 : 1;
+    players[index].actor.hit();
+    flash(players[index].view, 'hit');
+    flash(players[1 - index].view, 'tag');
+    sound.tag(enemy === p1);
+    hud();
+  }
+  function win(winner) {
+    const match = game.state === 'match';
+    hud();
+    sound.round(match);
+    overlay(
+      match ? 'MATCH COMPLETE' : 'ROUND ' + game.round + ' COMPLETE',
+      winner.name.toUpperCase() + ' TAKES',
+      match ? 'THE MATCH.' : 'THE ROUND.',
+      'Viper  ' + p1.score + '   –   ' + p2.score + '  Ghost',
+      match ? 'PLAY AGAIN' : 'NEXT ROUND',
+    );
+  }
+
+  // Frame the actual field and equipment on the title screen. This pose
+  // never changes the spawns in the simulation.
+  function titleView() {
+    const aspect = width / height;
+    camera.aspect = aspect;
+    camera.fov = aspect < 1 ? 68 : 58;
+    camera.updateProjectionMatrix();
+    camera.position.set(-2.4, aspect < 0.8 ? 1.06 : 1.25, 4.25);
+    camera.rotation.set(aspect < 0.8 ? -0.11 : -0.04, 0, 0);
+    players[0].actor.root.visible = false;
+    const ghost = players[1].actor;
+    ghost.root.visible = true;
+    ghost.root.position.set(-2.4 + Math.min(2.12, 0.74 * aspect), 0, 1.56);
+    ghost.root.rotation.y = -0.91;
+    ghost.update({ reduced: true });
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.clearDepth();
+    players[0].marker.render(renderer, { aspect, dt: 0, time: 0, reduced: true });
+  }
+  function fieldView(i, x, y, w, h, dt) {
+    const v = players[i],
+      p = v.p,
+      other = players[1 - i];
+    v.actor.root.visible = false;
+    other.actor.root.visible = Math.hypot(p.x - other.p.x, p.z - other.p.z) > 0.35;
+    const aspect = w / h;
+    const fov = 68 + clamp((1.3 - aspect) * 22, 0, 21) - 22 * zoom;
+    camera.aspect = aspect;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    camera.position.set(p.x, 1.28, p.z);
+    // The barrel stays level as in the overhead game. Project its line onto
+    // the screen even during a vertical glance, so the sight always tells the truth.
+    const pitch = i === 0 ? look : 0;
+    camera.rotation.set(-pitch, p.angle - Math.PI, 0, 'YXZ');
+    const sightOffset = -Math.tan(pitch) / Math.tan((fov * Math.PI) / 360);
+    v.sight.style.top = 50 + 50 * sightOffset + '%';
+    renderer.setViewport(x, y, w, h);
+    renderer.setScissor(x, y, w, h);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.clearDepth();
+    v.marker.render(renderer, {
+      aspect,
+      dt,
+      time: game.time,
+      speed: v.speed,
+      strafe: v.strafe,
+      turn: v.turn,
+      aim: zoom,
+      sightOffset,
+      reduced: reduced.matches,
+    });
+  }
+  function render(dt) {
+    if (game.state === 'ready') {
+      titleView();
+      return;
+    }
+    for (const { actor, p } of players) {
+      actor.root.position.set(p.x, 0, p.z);
+      actor.root.rotation.y = p.angle;
+    }
+    if (game.mode === 'local') {
+      renderer.setScissorTest(true);
+      const w = stacked.matches ? width : Math.floor(width / 2);
+      const h = stacked.matches ? Math.floor(height / 2) : height;
+      fieldView(0, 0, height - h, w, h, dt);
+      fieldView(
+        1,
+        stacked.matches ? 0 : w,
+        0,
+        stacked.matches ? width : width - w,
+        stacked.matches ? height - h : height,
+        dt,
+      );
+      renderer.setScissorTest(false);
+    } else fieldView(0, 0, 0, width, height, dt);
+    drawMap(radar, game);
+  }
+  function step(dt) {
+    const u = input.read(dt, zoom);
+    zoom = damp(zoom, Number(u.focus), 22, dt);
+    look = damp(clamp(look + u.look, -0.23, 0.23), 0, zoom > 0.1 ? 16 : 3, dt);
+    for (const v of players) {
+      v.x = v.p.x;
+      v.z = v.p.z;
+      v.angle = v.p.angle;
+    }
+    game.step(dt, u.held, { fire: u.fire, turn: u.turn, auto: u.auto, level: Number($('difficulty').value) });
+    for (const v of players) {
+      const { p, actor } = v;
+      const dx = (p.x - v.x) / Math.max(0.0001, dt * 5),
+        dz = (p.z - v.z) / Math.max(0.0001, dt * 5);
+      v.speed = Math.hypot(dx, dz);
+      v.strafe = -dx * Math.cos(p.angle) + dz * Math.sin(p.angle);
+      v.turn = clamp(Math.sin(v.angle - p.angle) / Math.max(0.001, dt * 4), -1, 1);
+      const forward = dx * Math.sin(p.angle) + dz * Math.cos(p.angle);
+      if (p === p2 || game.mode === 'local')
+        actor.update({ dt, time: game.time, forward, strafe: v.strafe, reduced: reduced.matches });
+    }
+    // Avoid freezing the final burst against the defeated player's mask.
+    if (game.state === 'playing') paint.update(game.bullets, dt);
+    else paint.clear();
+  }
+  let last = performance.now(),
+    slowFrames = 0,
+    simplified = false;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const frameMs = Math.max(0, now - last);
+    last = now;
+    const active = game.state === 'playing';
+    if (!active && !needsRender) return;
+    if (active && !simplified) {
+      slowFrames = frameMs > 40 ? slowFrames + 1 : 0;
+      if (slowFrames >= 10) {
+        const ratio = renderer.getPixelRatio();
+        if (ratio > 0.65) renderer.setPixelRatio(Math.max(0.65, ratio * 0.8));
+        else {
+          foundry.simplify();
+          renderer.shadowMap.enabled = false;
+          simplified = true;
+        }
+        slowFrames = 0;
+      }
+    }
+    const dt = active ? Math.min(frameMs / 1000, 0.05) : 0;
+    if (active) step(dt);
+    render(dt);
+    needsRender = false;
+  }
+  setMode('ai');
+  resize();
+  requestAnimationFrame(loop);
 }
